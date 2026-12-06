@@ -98,7 +98,7 @@ export function createOverlay(options) {
         onClose: () => closeOverlay(),
         onOpenSettings: () => onOpenSettings && onOpenSettings(),
         // InfLink exposes the two halves separately; the page has one toggle.
-        onPlayOrPause: () => callInfLink(bridge.playing ? 'pause' : 'play'),
+        onPlayOrPause: () => commandPlayPause(),
         onNext: () => callInfLink('next'),
         onPrevious: () => callInfLink('previous'),
         onSeek: (position) => {
@@ -232,6 +232,20 @@ export function createOverlay(options) {
           onDiagnostic({ song: song.id, error: String((error && error.message) || error), attempts });
         }
       });
+  }
+
+  /**
+   * Play/pause, from the page's button or the shortcut. The commanded value is
+   * pushed to the page at once and held for a moment: InfLink keeps answering
+   * with the state from before the command for one sample, and replaying that
+   * made a pause read as pause -> play -> pause.
+   */
+  function commandPlayPause() {
+    const next = !bridge.playing;
+    bridge.holdPlaying(next);
+    pushPlaybackState();
+    callInfLink(next ? 'play' : 'pause');
+    if (onDiagnostic) onDiagnostic({ event: 'play-pause', value: next });
   }
 
   function pushPlaybackState() {
@@ -406,6 +420,8 @@ export function createOverlay(options) {
     open,
     close: closeOverlay,
     toggle,
+    /** Same path the page's play/pause button takes (also on Ctrl+Alt+P). */
+    commandPlayPause,
     ensurePlayer: ensureUi,
     /** Duration multiplier for the overlay's own open/close transition. */
     setAnimScale(value) {

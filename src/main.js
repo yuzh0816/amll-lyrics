@@ -108,6 +108,12 @@ function boot() {
         return;
       }
       const combo = (event.ctrlKey || event.metaKey) && (event.altKey || event.shiftKey);
+      if (combo && (event.key === 'p' || event.key === 'P')) {
+        event.preventDefault();
+        event.stopPropagation();
+        overlay.commandPlayPause();
+        return;
+      }
       if (combo && (event.key === 'l' || event.key === 'L')) {
         event.preventDefault();
         injectStyles();

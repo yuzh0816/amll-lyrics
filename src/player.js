@@ -193,6 +193,13 @@ export function createPlayerBridge() {
   let advanceStreak = 0;
   let lastDelta = 0;
   let lastAdvanced = false;
+  // InfLink keeps answering with the state it had before a command for a while:
+  // right after the page's pause button it still says "Playing" for one sample,
+  // which used to flip the button pause -> play -> pause. For a moment after a
+  // command the command wins over whatever the sampler reads back.
+  let holdValue = false;
+  let holdUntil = 0;
+  const HOLD_MS = 900;
 
   /** Progress right now, interpolated from the last sample. */
   function currentPosition() {
@@ -218,7 +225,11 @@ export function createPlayerBridge() {
     advanceStreak = advanced ? advanceStreak + 1 : 0;
     lastDelta = state.positionMs - sample.positionMs;
     lastAdvanced = advanced;
-    const playing = state.playing || (advanceStreak >= 2 && state.song.id === (song && song.id));
+    const held = performance.now() < holdUntil;
+    if (held) advanceStreak = 0;
+    const playing = held
+      ? holdValue
+      : state.playing || (advanceStreak >= 2 && state.song.id === (song && song.id));
     // Pausing stops the interpolation at once, which would otherwise rewind the
     // page by however long ago the last sample was taken. Seeks are much larger
     // than that, so they still go through.
@@ -286,6 +297,18 @@ export function createPlayerBridge() {
     },
     get song() {
       return song;
+    },
+    /**
+     * Called right after the page issued a play/pause command: makes that value
+     * authoritative for HOLD_MS, so a stale read-back cannot flip the icons back.
+     */
+    holdPlaying(value) {
+      holdValue = Boolean(value);
+      holdUntil = performance.now() + HOLD_MS;
+      advanceStreak = 0;
+      lastDelta = 0;
+      sample = { positionMs: sample.positionMs, playing: holdValue, durationMs: sample.durationMs };
+      sampledAt = performance.now();
     },
     /** Progress right now, interpolated from the last sample. */
     get positionMs() {

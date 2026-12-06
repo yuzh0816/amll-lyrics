@@ -3868,7 +3868,7 @@
           onClose: () => closeOverlay(),
           onOpenSettings: () => onOpenSettings && onOpenSettings(),
           // InfLink exposes the two halves separately; the page has one toggle.
-          onPlayOrPause: () => callInfLink(bridge.playing ? "pause" : "play"),
+          onPlayOrPause: () => commandPlayPause(),
           onNext: () => callInfLink("next"),
           onPrevious: () => callInfLink("previous"),
           onSeek: (position) => {
@@ -3984,6 +3984,13 @@
           onDiagnostic({ song: song.id, error: String(error && error.message || error), attempts });
         }
       });
+    }
+    function commandPlayPause() {
+      const next = !bridge.playing;
+      bridge.holdPlaying(next);
+      pushPlaybackState();
+      callInfLink(next ? "play" : "pause");
+      if (onDiagnostic) onDiagnostic({ event: "play-pause", value: next });
     }
     function pushPlaybackState() {
       if (!ui || !ui.ready) return;
@@ -4131,6 +4138,8 @@
       open,
       close: closeOverlay,
       toggle,
+      /** Same path the page's play/pause button takes (also on Ctrl+Alt+P). */
+      commandPlayPause,
       ensurePlayer: ensureUi,
       /** Duration multiplier for the overlay's own open/close transition. */
       setAnimScale(value) {
@@ -4311,6 +4320,9 @@
     let advanceStreak = 0;
     let lastDelta = 0;
     let lastAdvanced = false;
+    let holdValue = false;
+    let holdUntil = 0;
+    const HOLD_MS = 900;
     function currentPosition() {
       const elapsed = sample.playing ? performance.now() - sampledAt : 0;
       const duration = sample.durationMs || song && song.durationMs || 0;
@@ -4330,7 +4342,9 @@
       advanceStreak = advanced ? advanceStreak + 1 : 0;
       lastDelta = state.positionMs - sample.positionMs;
       lastAdvanced = advanced;
-      const playing = state.playing || advanceStreak >= 2 && state.song.id === (song && song.id);
+      const held = performance.now() < holdUntil;
+      if (held) advanceStreak = 0;
+      const playing = held ? holdValue : state.playing || advanceStreak >= 2 && state.song.id === (song && song.id);
       const projected = playing ? state.positionMs : Math.max(state.positionMs, currentPosition());
       song = state.song;
       statusText = state.statusText || "";
@@ -4390,6 +4404,18 @@
       },
       get song() {
         return song;
+      },
+      /**
+       * Called right after the page issued a play/pause command: makes that value
+       * authoritative for HOLD_MS, so a stale read-back cannot flip the icons back.
+       */
+      holdPlaying(value) {
+        holdValue = Boolean(value);
+        holdUntil = performance.now() + HOLD_MS;
+        advanceStreak = 0;
+        lastDelta = 0;
+        sample = { positionMs: sample.positionMs, playing: holdValue, durationMs: sample.durationMs };
+        sampledAt = performance.now();
       },
       /** Progress right now, interpolated from the last sample. */
       get positionMs() {
@@ -5040,6 +5066,12 @@
           return;
         }
         const combo = (event.ctrlKey || event.metaKey) && (event.altKey || event.shiftKey);
+        if (combo && (event.key === "p" || event.key === "P")) {
+          event.preventDefault();
+          event.stopPropagation();
+          overlay.commandPlayPause();
+          return;
+        }
         if (combo && (event.key === "l" || event.key === "L")) {
           event.preventDefault();
           injectStyles();
