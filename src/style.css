@@ -5,22 +5,31 @@
    3em gutters with a fade at the very top. */
 
 .amll-root {
+  /* Copied 1:1 from AMLL Player, packages/player/src/components/AMLLWrapper/
+     index.module.css .lyricPage: the page rises from the bottom over half a
+     second, rounds its top corners while it moves, and sits on a #222 base.
+     "isolation: isolate" is not cosmetic: AMLL blends its controls with
+     mix-blend-mode: plus-lighter, and without a stacking context those blends
+     mix with the client's light UI behind the page and turn everything white. */
   position: fixed;
   left: 0;
-  right: 0;
   top: 0;
+  right: 0;
   bottom: 0;
+  width: 100%;
+  height: 100%;
   z-index: 2147483000;
   overflow: hidden;
-  background: #111;
+  isolation: isolate;
+  transform-style: flat;
+  background-color: #222;
+  color: #fff;
+  pointer-events: none;
   display: none;
-  opacity: 0;
-  /* AMLL Player's lyric page rises from the playbar, it does not pop out of the
-     middle of the window. */
   transform: translateY(100%);
-  transition: opacity .22s ease, transform .3s cubic-bezier(.22, .61, .36, 1);
-  will-change: transform, opacity;
-
+  border-radius: 1em 1em 0 0;
+  transition: border-radius calc(.25s * var(--amll-anim, 1)) ease,
+    transform calc(.5s * var(--amll-anim, 1)) cubic-bezier(.25, 1, .5, 1);
   font-family: inherit;
   user-select: none;
 }
@@ -29,19 +38,24 @@
 }
 
 .amll-root.amll-open.amll-shown {
-  opacity: 1;
+  pointer-events: auto;
   transform: none;
+  border-radius: 0;
+  transition: border-radius calc(.25s * var(--amll-anim, 1)) calc(.25s * var(--amll-anim, 1)) ease,
+    transform calc(.5s * var(--amll-anim, 1)) cubic-bezier(.25, 1, .5, 1);
 }
 
-/* The page is AMLL Player's own component tree; this layer only frames it.
-   AMLL sizes everything in em, so the base size decides how big the cover, the
-   controls and the lyrics are. The client's stylesheet leaves 12px on the root,
-   which shrinks the whole page by a quarter against AMLL Player's 16px default. */
+/* The page is AMLL Player's own component tree; this layer only frames it. */
 .amll-ui {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  font-size: 16px;
+  /* AMLL Player puts 12px on :root (packages/player/src/styles.css) and every
+     control in the component tree is sized in em from there. */
+  font-size: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", system-ui,
+    "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  color: #fff;
 }
 
 .amll-status {
@@ -76,7 +90,7 @@
   display: none;
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity .18s ease, transform .22s cubic-bezier(.22, .61, .36, 1);
+  transition: opacity calc(.18s * var(--amll-anim, 1)) ease, transform calc(.22s * var(--amll-anim, 1)) cubic-bezier(.22, .61, .36, 1);
   color: #222;
   font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
     system-ui, sans-serif;
@@ -130,7 +144,7 @@
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
 }
 .amll-nav-item:hover {
   background: rgba(0, 0, 0, .04);
@@ -247,7 +261,7 @@
   font-size: 12.5px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
 }
 .amll-seg-btn:hover {
   color: #333;
@@ -268,7 +282,7 @@
   border-radius: 10px;
   background: #dcdcdc;
   cursor: pointer;
-  transition: background-color .18s ease;
+  transition: background-color calc(.18s * var(--amll-anim, 1)) ease;
 }
 .amll-switch.is-on {
   background: #ec4141;
@@ -282,7 +296,7 @@
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .22);
-  transition: transform .18s ease;
+  transition: transform calc(.18s * var(--amll-anim, 1)) ease;
 }
 .amll-switch.is-on .amll-switch-knob {
   transform: translateX(16px);
@@ -385,7 +399,7 @@
   font-family: inherit;
   opacity: 0;
   transform: translateX(102%);
-  transition: transform .28s cubic-bezier(.22, .61, .36, 1), opacity .2s ease;
+  transition: transform calc(.28s * var(--amll-anim, 1)) cubic-bezier(.22, .61, .36, 1), opacity calc(.2s * var(--amll-anim, 1)) ease;
   pointer-events: none;
 }
 
@@ -433,7 +447,7 @@
   font-size: 16px;
   line-height: 24px;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
 }
 
 .amll-playlist-close:hover {
@@ -465,7 +479,7 @@
   padding: 9px 12px;
   border-radius: 10px;
   cursor: pointer;
-  transition: background-color .14s ease;
+  transition: background-color calc(.14s * var(--amll-anim, 1)) ease;
 }
 
 .amll-playlist-row:hover {

@@ -31,6 +31,12 @@ export function createOverlay(options) {
   let lastFrameAt = 0;
   let lastPositionSent = -1;
   let closeTimer = 0;
+  let animScale = 1;
+  let lastTransportAt = 0;
+  let lastPushAt = 0;
+  let frames = 0;
+  let frameWindowStart = 0;
+  let tickWork = 0;
   let lastPlaying = null;
   let playing = false;
   let loadedSongId = '';
@@ -236,6 +242,19 @@ export function createOverlay(options) {
     // every frame; the position itself moves by about a millisecond each time.
     if (isPlaying !== lastPlaying) {
       lastPlaying = isPlaying;
+      // One line per transport change: a pause must show up exactly once, a
+      // flickering value here means the page's icons will flicker too.
+      if (onDiagnostic) {
+        const debug = bridge.debug || {};
+        onDiagnostic({
+          event: 'playing',
+          value: isPlaying,
+          status: String(bridge.statusText || ''),
+          position: Math.round(bridge.positionMs),
+          streak: debug.streak,
+          delta: debug.delta
+        });
+      }
       ui.setPlaying(isPlaying);
     }
     if (position !== lastPositionSent) {
@@ -278,8 +297,38 @@ export function createOverlay(options) {
       loadLyrics(null);
     }
 
-    pushPlaybackState();
-    syncTransport();
+    // At 144 Hz a per-frame atom write costs ~9 ms of React work per frame and
+    // drags the entire page down to ~27 fps. The lyric player interpolates
+    // between positions itself, so 30 pushes a second is plenty.
+    if (now - lastPushAt >= 30) {
+      lastPushAt = now;
+      pushPlaybackState();
+    }
+    // Play mode and volume come from native calls; polling them every frame is
+    // wasted work and re-renders the whole control row.
+    if (now - lastTransportAt > 500) {
+      lastTransportAt = now;
+      syncTransport();
+    }
+    // Temporary: how many frames does the page actually get, and how long does
+    // our own work take inside one frame?
+    frames += 1;
+    if (!frameWindowStart) frameWindowStart = now;
+    if (now - frameWindowStart >= 3000) {
+      const elapsed = now - frameWindowStart;
+      if (onDiagnostic) {
+        onDiagnostic({
+          event: 'fps',
+          fps: Math.round((frames * 1000) / elapsed),
+          workMs: Math.round((tickWork * 10) / frames) / 10,
+          playing: bridge.playing
+        });
+      }
+      frames = 0;
+      tickWork = 0;
+      frameWindowStart = now;
+    }
+    tickWork += performance.now() - now;
     frame = requestAnimationFrame(tick);
   }
 
@@ -293,6 +342,14 @@ export function createOverlay(options) {
     // class lands, otherwise the browser skips the transition entirely.
     requestAnimationFrame(() => root.classList.add(SHOWN_CLASS));
     bridge.resample();
+    // The page mounts ~110 ms from now, and until the artwork has decoded AMLL
+    // paints a black square in its place - a flash right at the start of the
+    // slide. Warming the cache here makes it ready by the time React renders.
+    const cover = bridge.song && bridge.song.cover;
+    if (cover) {
+      const preload = new Image();
+      preload.src = cover;
+    }
     lastFrameAt = 0;
     lastPositionSent = -1;
     lastPlaying = null;
@@ -332,7 +389,7 @@ export function createOverlay(options) {
       node.classList.remove(OPEN_CLASS);
       // The transition is over: the hidden page has to stop animating.
       if (ui && ui.ready) ui.unmount();
-    }, 240);
+    }, Math.round(520 * animScale));
     cancelAnimationFrame(frame);
     frame = 0;
     lastFrameAt = 0;
@@ -350,6 +407,11 @@ export function createOverlay(options) {
     close: closeOverlay,
     toggle,
     ensurePlayer: ensureUi,
+    /** Duration multiplier for the overlay's own open/close transition. */
+    setAnimScale(value) {
+      const scale = Number(value);
+      animScale = scale > 0 ? scale : 1;
+    },
     applySettings(values) {
       pendingSettings = values;
       if (ui && ui.ready) ui.applySettings(values);

@@ -56,6 +56,11 @@ function boot() {
     version: '0.4.0',
     resolvePath: (fileName) => dataPath().then((base) => (base ? base.replace(/[\\/]+$/, '') + '/' + fileName : '')),
     onApply: (values, reason) => {
+      // The overlay's transitions are plain CSS, scaled by one variable; the
+      // unmount timer after closing reads the same factor through the overlay.
+      const scale = ANIM_SCALE[values.animSpeed] || 1;
+      document.documentElement.style.setProperty('--amll-anim', String(scale));
+      overlay.setAnimScale(scale);
       overlay.applySettings(values);
       report({ event: 'settings-apply', reason, values });
     },
@@ -87,6 +92,8 @@ function boot() {
       });
     });
   });
+
+  const ANIM_SCALE = { slow: 1.6, normal: 1, fast: 0.6 };
 
   function watchKeyboard() {
     const onKeyDown = (event) => {

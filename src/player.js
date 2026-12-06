@@ -186,6 +186,21 @@ export function createPlayerBridge() {
   let stopWatching = () => {};
 
   let statusText = '';
+  // How many samples in a row moved forward while the client claimed to be
+  // paused. One is normal right after a pause (the previous sample was taken up
+  // to SAMPLE_INTERVAL ago); two in a row means the track really is playing and
+  // the client's status is stale.
+  let advanceStreak = 0;
+  let lastDelta = 0;
+  let lastAdvanced = false;
+
+  /** Progress right now, interpolated from the last sample. */
+  function currentPosition() {
+    const elapsed = sample.playing ? performance.now() - sampledAt : 0;
+    const duration = sample.durationMs || (song && song.durationMs) || 0;
+    const position = sample.positionMs + elapsed;
+    return duration ? Math.min(position, duration) : position;
+  }
 
   function apply(state) {
     if (!state || !state.song) {
@@ -198,12 +213,23 @@ export function createPlayerBridge() {
     const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
     // The client's own play state is not always published (the 3.1.23 build sits
     // on a stale "Paused"), but the timeline keeps moving while a track plays, so
-    // a forward jump between two samples is proof enough.
+    // forward jumps between samples are proof enough - once they repeat.
     const advanced = state.positionMs - sample.positionMs > SAMPLE_INTERVAL / 2;
-    const playing = state.playing || (advanced && state.song.id === (song && song.id));
+    advanceStreak = advanced ? advanceStreak + 1 : 0;
+    lastDelta = state.positionMs - sample.positionMs;
+    lastAdvanced = advanced;
+    const playing = state.playing || (advanceStreak >= 2 && state.song.id === (song && song.id));
+    // Pausing stops the interpolation at once, which would otherwise rewind the
+    // page by however long ago the last sample was taken. Seeks are much larger
+    // than that, so they still go through.
+    const projected = playing ? state.positionMs : Math.max(state.positionMs, currentPosition());
     song = state.song;
     statusText = state.statusText || '';
-    sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
+    sample = {
+      positionMs: Math.abs(projected - state.positionMs) < 1500 ? projected : state.positionMs,
+      playing,
+      durationMs: state.durationMs
+    };
     sampledAt = performance.now();
     if (changed) song.changedAt = performance.now();
   }
@@ -263,14 +289,15 @@ export function createPlayerBridge() {
     },
     /** Progress right now, interpolated from the last sample. */
     get positionMs() {
-      const elapsed = sample.playing ? performance.now() - sampledAt : 0;
-      const duration = sample.durationMs || (song && song.durationMs) || 0;
-      const position = sample.positionMs + elapsed;
-      return duration ? Math.min(position, duration) : position;
+      return currentPosition();
     },
     get playing() {
       // Inside one sampling window the page needs a live answer, not the last one.
       return sample.playing;
+    },
+    /** Why the sampler thinks the track is playing; only for the diagnostic. */
+    get debug() {
+      return { streak: advanceStreak, delta: Math.round(lastDelta), advanced: lastAdvanced };
     },
     get durationMs() {
       return sample.durationMs || (song && song.durationMs) || 0;

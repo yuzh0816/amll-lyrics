@@ -19,11 +19,12 @@ const REPEAT_MODE = { none: 'off', one: 'one', all: 'all' };
 
 const CSS_ID = 'amll-player-style';
 
-// The background renderers are full-screen fragment shaders. 30 fps at half
-// resolution is indistinguishable from AMLL's 60 fps at 1x and costs a fraction
-// of the CPU inside the client.
-const BACKGROUND_FPS = 30;
-const BACKGROUND_SCALE = 0.5;
+// The background renderers are full-screen fragment shaders: their frame rate and
+// resolution are settings (AMLL's lyricBackgroundFPS / lyricBackgroundRenderScale).
+// While the page is hidden they drop to CLOSED_FPS so a closed page costs nothing.
+const CLOSED_FPS = 5;
+let backgroundFps = 60;
+let backgroundScale = 1;
 
 /** The line's timestamp: the event hands over rendered lines, not raw data. */
 function lineStartTime(line, bgLine, fallback) {
@@ -116,6 +117,8 @@ export function createUiBridge(options) {
   /** Apply the plugin's settings to the library's own options. */
   function applySettings(values) {
     if (!api) return;
+    backgroundFps = Number(values.bgFps) || 60;
+    backgroundScale = Number(values.bgScale) || 1;
     const next = {
       lyricSizePresetAtom: SIZE_PRESET[values.size] || SIZE_PRESET.medium,
       enableLyricLineBlurEffectAtom: values.blur !== 'off',
@@ -131,13 +134,11 @@ export function createUiBridge(options) {
       showBottomControlAtom: values.showControls !== 'off',
       lyricFontWeightAtom: Number(values.weight) || 600,
       lyricLetterSpacingAtom: Number(values.spacing) || 0,
-      // The background is AMLL's own renderer, picked in the settings page.
-      // "titanium" is the default: it needs only WebGL1 and, unlike the mesh
-      // gradient, dims itself once lyrics are on screen (`setHasLyric`), which
-      // is what keeps white lyrics legible. "mesh" is AMLL's own default.
-      lyricBackgroundRendererAtom: { renderer: values.background || 'titanium' },
-      lyricBackgroundFPSAtom: BACKGROUND_FPS,
-      lyricBackgroundRenderScaleAtom: BACKGROUND_SCALE
+      // Same four atoms AMLL Player's background page drives, same defaults.
+      lyricBackgroundRendererAtom: { renderer: values.background || 'mesh' },
+      lyricBackgroundFPSAtom: backgroundFps,
+      lyricBackgroundRenderScaleAtom: backgroundScale,
+      lyricBackgroundStaticModeAtom: values.bgStatic === 'on'
     };
     set(next);
   }
@@ -195,7 +196,7 @@ export function createUiBridge(options) {
     setPageOpen(open) {
       set({
         isLyricPageOpenedAtom: Boolean(open),
-        lyricBackgroundFPSAtom: open ? BACKGROUND_FPS : 5
+        lyricBackgroundFPSAtom: open ? backgroundFps : CLOSED_FPS
       });
     },
     setLines(lines) {

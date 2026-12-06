@@ -13,7 +13,11 @@ const FILE_NAME = 'amll-lyrics-settings.json';
 
 export const DEFAULTS = {
   size: 'medium',
-  background: 'titanium',
+  background: 'mesh',
+  bgFps: 60,
+  bgScale: 1,
+  bgStatic: 'off',
+  animSpeed: 'normal',
   blur: 'on',
   scale: 'on',
   spring: 'on',
@@ -26,6 +30,8 @@ export const DEFAULTS = {
   showVolume: 'on',
   showControls: 'on'
 };
+
+const RENDERER_IDS = ['mesh', 'pixi', 'titanium', 'css-bg'];
 
 const SECTIONS = [
   {
@@ -92,14 +98,54 @@ const SECTIONS = [
       {
         type: 'select',
         key: 'background',
-        label: '背景效果',
-        hint: 'AMLL 自带的效果；浅色封面上流光渐变会让白字发灰',
+        label: '背景渲染器',
+        hint: '和 AMLL Player 的设置页一致，缺省是网格渐变',
         options: [
-          ['titanium', '钛合金（推荐）'],
-          ['mesh', '流光渐变'],
-          ['pixi', '封面流动'],
-          ['isolation', '封面孤立'],
-          ['css-bg', '纯色封面']
+          ['mesh', '网格渐变'],
+          ['pixi', 'PixiJS 流动'],
+          ['titanium', '钛金属流沙'],
+          ['css-bg', 'CSS 背景']
+        ]
+      },
+      {
+        type: 'range',
+        key: 'bgFps',
+        label: '背景最高帧数',
+        hint: 'AMLL 的 lyricBackgroundFPS，越高越吃 CPU',
+        min: 1,
+        max: 120,
+        step: 1
+      },
+      {
+        type: 'range',
+        key: 'bgScale',
+        label: '背景渲染倍率',
+        hint: 'AMLL 的 lyricBackgroundRenderScale，越低越省',
+        min: 0.25,
+        max: 1.5,
+        step: 0.05
+      },
+      {
+        type: 'switch',
+        key: 'bgStatic',
+        label: '背景静态模式',
+        hint: '只在切歌时更新背景，卡顿时可以打开'
+      }
+    ]
+  },
+  {
+    id: 'motion',
+    title: '动画',
+    items: [
+      {
+        type: 'select',
+        key: 'animSpeed',
+        label: '动画速度',
+        hint: '歌词页升起／收起、播放列表、设置页的过渡时长',
+        options: [
+          ['slow', '慢（1.6 倍时长）'],
+          ['normal', '正常'],
+          ['fast', '快（0.6 倍时长）']
         ]
       }
     ]
@@ -190,6 +236,9 @@ export function createSettings(options) {
           }
         }
         values = next;
+        // Older builds offered a renderer AMLL Player does not have; fall back to
+        // the library's own default instead of passing an unknown id through.
+        if (!RENDERER_IDS.includes(values.background)) values.background = 'mesh';
         if (onDiagnostic) onDiagnostic({ event: 'settings', step: 'loaded', values });
         notify('load');
         return values;
@@ -372,7 +421,10 @@ export function createSettings(options) {
       const key = input.getAttribute('data-key');
       if (document.activeElement !== input) input.value = String(values[key]);
       const readout = root.querySelector('[data-readout="' + key + '"]');
-      if (readout) readout.textContent = Number(values[key]).toFixed(2);
+      if (readout) {
+        const value = Number(values[key]);
+        readout.textContent = Number.isInteger(value) ? String(value) : value.toFixed(2);
+      }
     }
   }
 

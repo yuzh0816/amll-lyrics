@@ -91,11 +91,12 @@ vendor/            编译后的 AMLL 样式
 
 界面就是 AMLL 的组件树，插件只做三件事：提供数据、提供窗口、接住回调。
 
-- 基底字号固定成 16px：AMLL 全部用 `em` 定尺寸，客户端根样式是 12px，不写这一条整个页面会小四分之一。
-- 背景是 AMLL 自己的渲染器，默认 `titanium`（设置页里可在钛合金／流光渐变／封面流动／封面孤立／纯色封面之间切换）。默认不用 AMLL 的 `mesh`：页面布局带 `mix-blend-mode: plus-lighter`，浅色封面下流光渐变会把白字冲得几乎看不见；`titanium` 有 `setHasLyric` 收敛（有歌词时自己压暗），所以文字始终清楚。
-- 背景渲染按 30 fps、0.5 倍分辨率跑（`lyricBackgroundFPSAtom` / `lyricBackgroundRenderScaleAtom`）：它是全屏片元着色器，AMLL 默认的 60 fps + 1 倍在客户端里要吃掉大半个核。
-- 关闭歌词页 240 ms 后把 AMLL 的组件树整个卸载：只 `display: none` 的话页面还在继续跑 rAF，实测渲染进程会一直占用约 60% 的单核，卸载后回到 12% 左右。重新打开要在动画里重建，读取+求值约 110 ms。
-- 打开／关闭是 200 ms 透明度 + 从下往上 300 ms 的位移动画（AMLL Player 的歌词页从播放栏升起），不改变 AMLL 的任何动画。
+- 整页的样式不是自己写的，是从 AMLL Player 的 `packages/player/src/components/AMLLWrapper/index.module.css` 抄过来的 `.lyricPage`：`transform: translateY(100%)` → `0`、`0.5s cubic-bezier(.25,1,.5,1)`、升起时顶部圆角从 `1em` 收到 `0`、底色 `#222`。
+- 页面根节点必须有 `isolation: isolate`。AMLL 的控制条用 `mix-blend-mode: plus-lighter` 叠色，没有独立层叠上下文时它会和客户端背后那张浅色界面混合，白字、白色图标、时间统统被冲成一片白——之前「看不清」就是这个原因，不是配色问题。
+- 基底字号 12px，和 AMLL Player 的 `:root`（`packages/player/src/styles.css`）一致；字体家族也照它的 `--amll-font-family` 写。
+- 背景设置页就是 AMLL Player 的那四项：`mesh`（网格渐变，缺省）、`pixi`、`titanium`、`css-bg`，外加 `lyricBackgroundFPS`、`lyricBackgroundRenderScale`、`lyricBackgroundStaticMode` 三个开关，默认值也照 AMLL（60 fps / 1 倍）。之前自己加的 `isolation` 选项已经删掉——AMLL Player 没有这个渲染器。
+- 关闭歌词页 520 ms（= AMLL 的 0.5s 位移动画）后把组件树整个卸载：只 `display: none` 的话页面还在继续跑 rAF，实测渲染进程会一直占用约 60% 的单核，卸载后回到 12% 左右。
+- 播放进度每秒只推 30 次。客户端跑 144 Hz，逐帧写 atom 会让每帧多花 ~9 ms 在 React 上，整页掉到 27 fps；30 次足够，AMLL 的歌词本身在两次之间自己插值。
 
 除此之外没有加任何自己的按钮或图标：关闭用 AMLL 的 control thumb，设置入口用 AMLL 的 `⋯`，播放列表用 AMLL 的队列按钮。
 

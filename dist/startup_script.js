@@ -10,22 +10,31 @@
    3em gutters with a fade at the very top. */
 
 .amll-root {
+  /* Copied 1:1 from AMLL Player, packages/player/src/components/AMLLWrapper/
+     index.module.css .lyricPage: the page rises from the bottom over half a
+     second, rounds its top corners while it moves, and sits on a #222 base.
+     "isolation: isolate" is not cosmetic: AMLL blends its controls with
+     mix-blend-mode: plus-lighter, and without a stacking context those blends
+     mix with the client's light UI behind the page and turn everything white. */
   position: fixed;
   left: 0;
-  right: 0;
   top: 0;
+  right: 0;
   bottom: 0;
+  width: 100%;
+  height: 100%;
   z-index: 2147483000;
   overflow: hidden;
-  background: #111;
+  isolation: isolate;
+  transform-style: flat;
+  background-color: #222;
+  color: #fff;
+  pointer-events: none;
   display: none;
-  opacity: 0;
-  /* AMLL Player's lyric page rises from the playbar, it does not pop out of the
-     middle of the window. */
   transform: translateY(100%);
-  transition: opacity .22s ease, transform .3s cubic-bezier(.22, .61, .36, 1);
-  will-change: transform, opacity;
-
+  border-radius: 1em 1em 0 0;
+  transition: border-radius calc(.25s * var(--amll-anim, 1)) ease,
+    transform calc(.5s * var(--amll-anim, 1)) cubic-bezier(.25, 1, .5, 1);
   font-family: inherit;
   user-select: none;
 }
@@ -34,19 +43,24 @@
 }
 
 .amll-root.amll-open.amll-shown {
-  opacity: 1;
+  pointer-events: auto;
   transform: none;
+  border-radius: 0;
+  transition: border-radius calc(.25s * var(--amll-anim, 1)) calc(.25s * var(--amll-anim, 1)) ease,
+    transform calc(.5s * var(--amll-anim, 1)) cubic-bezier(.25, 1, .5, 1);
 }
 
-/* The page is AMLL Player's own component tree; this layer only frames it.
-   AMLL sizes everything in em, so the base size decides how big the cover, the
-   controls and the lyrics are. The client's stylesheet leaves 12px on the root,
-   which shrinks the whole page by a quarter against AMLL Player's 16px default. */
+/* The page is AMLL Player's own component tree; this layer only frames it. */
 .amll-ui {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  font-size: 16px;
+  /* AMLL Player puts 12px on :root (packages/player/src/styles.css) and every
+     control in the component tree is sized in em from there. */
+  font-size: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", system-ui,
+    "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  color: #fff;
 }
 
 .amll-status {
@@ -81,7 +95,7 @@
   display: none;
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity .18s ease, transform .22s cubic-bezier(.22, .61, .36, 1);
+  transition: opacity calc(.18s * var(--amll-anim, 1)) ease, transform calc(.22s * var(--amll-anim, 1)) cubic-bezier(.22, .61, .36, 1);
   color: #222;
   font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
     system-ui, sans-serif;
@@ -135,7 +149,7 @@
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
 }
 .amll-nav-item:hover {
   background: rgba(0, 0, 0, .04);
@@ -252,7 +266,7 @@
   font-size: 12.5px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
 }
 .amll-seg-btn:hover {
   color: #333;
@@ -273,7 +287,7 @@
   border-radius: 10px;
   background: #dcdcdc;
   cursor: pointer;
-  transition: background-color .18s ease;
+  transition: background-color calc(.18s * var(--amll-anim, 1)) ease;
 }
 .amll-switch.is-on {
   background: #ec4141;
@@ -287,7 +301,7 @@
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .22);
-  transition: transform .18s ease;
+  transition: transform calc(.18s * var(--amll-anim, 1)) ease;
 }
 .amll-switch.is-on .amll-switch-knob {
   transform: translateX(16px);
@@ -390,7 +404,7 @@
   font-family: inherit;
   opacity: 0;
   transform: translateX(102%);
-  transition: transform .28s cubic-bezier(.22, .61, .36, 1), opacity .2s ease;
+  transition: transform calc(.28s * var(--amll-anim, 1)) cubic-bezier(.22, .61, .36, 1), opacity calc(.2s * var(--amll-anim, 1)) ease;
   pointer-events: none;
 }
 
@@ -438,7 +452,7 @@
   font-size: 16px;
   line-height: 24px;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
 }
 
 .amll-playlist-close:hover {
@@ -470,7 +484,7 @@
   padding: 9px 12px;
   border-radius: 10px;
   cursor: pointer;
-  transition: background-color .14s ease;
+  transition: background-color calc(.14s * var(--amll-anim, 1)) ease;
 }
 
 .amll-playlist-row:hover {
@@ -3326,8 +3340,9 @@
   };
   var REPEAT_MODE = { none: "off", one: "one", all: "all" };
   var CSS_ID = "amll-player-style";
-  var BACKGROUND_FPS = 30;
-  var BACKGROUND_SCALE = 0.5;
+  var CLOSED_FPS = 5;
+  var backgroundFps = 60;
+  var backgroundScale = 1;
   function lineStartTime(line, bgLine, fallback) {
     for (const node of [line, bgLine]) {
       if (!node) continue;
@@ -3401,6 +3416,8 @@
     }
     function applySettings(values) {
       if (!api) return;
+      backgroundFps = Number(values.bgFps) || 60;
+      backgroundScale = Number(values.bgScale) || 1;
       const next = {
         lyricSizePresetAtom: SIZE_PRESET[values.size] || SIZE_PRESET.medium,
         enableLyricLineBlurEffectAtom: values.blur !== "off",
@@ -3416,13 +3433,11 @@
         showBottomControlAtom: values.showControls !== "off",
         lyricFontWeightAtom: Number(values.weight) || 600,
         lyricLetterSpacingAtom: Number(values.spacing) || 0,
-        // The background is AMLL's own renderer, picked in the settings page.
-        // "titanium" is the default: it needs only WebGL1 and, unlike the mesh
-        // gradient, dims itself once lyrics are on screen (`setHasLyric`), which
-        // is what keeps white lyrics legible. "mesh" is AMLL's own default.
-        lyricBackgroundRendererAtom: { renderer: values.background || "titanium" },
-        lyricBackgroundFPSAtom: BACKGROUND_FPS,
-        lyricBackgroundRenderScaleAtom: BACKGROUND_SCALE
+        // Same four atoms AMLL Player's background page drives, same defaults.
+        lyricBackgroundRendererAtom: { renderer: values.background || "mesh" },
+        lyricBackgroundFPSAtom: backgroundFps,
+        lyricBackgroundRenderScaleAtom: backgroundScale,
+        lyricBackgroundStaticModeAtom: values.bgStatic === "on"
       };
       set(next);
     }
@@ -3476,7 +3491,7 @@
       setPageOpen(open) {
         set({
           isLyricPageOpenedAtom: Boolean(open),
-          lyricBackgroundFPSAtom: open ? BACKGROUND_FPS : 5
+          lyricBackgroundFPSAtom: open ? backgroundFps : CLOSED_FPS
         });
       },
       setLines(lines) {
@@ -3798,6 +3813,12 @@
     let lastFrameAt = 0;
     let lastPositionSent = -1;
     let closeTimer = 0;
+    let animScale = 1;
+    let lastTransportAt = 0;
+    let lastPushAt = 0;
+    let frames = 0;
+    let frameWindowStart = 0;
+    let tickWork = 0;
     let lastPlaying = null;
     let playing = false;
     let loadedSongId = "";
@@ -3970,6 +3991,17 @@
       const isPlaying = bridge.playing;
       if (isPlaying !== lastPlaying) {
         lastPlaying = isPlaying;
+        if (onDiagnostic) {
+          const debug = bridge.debug || {};
+          onDiagnostic({
+            event: "playing",
+            value: isPlaying,
+            status: String(bridge.statusText || ""),
+            position: Math.round(bridge.positionMs),
+            streak: debug.streak,
+            delta: debug.delta
+          });
+        }
         ui.setPlaying(isPlaying);
       }
       if (position !== lastPositionSent) {
@@ -4008,8 +4040,31 @@
       } else if (!current && activeSongId) {
         loadLyrics(null);
       }
-      pushPlaybackState();
-      syncTransport();
+      if (now - lastPushAt >= 30) {
+        lastPushAt = now;
+        pushPlaybackState();
+      }
+      if (now - lastTransportAt > 500) {
+        lastTransportAt = now;
+        syncTransport();
+      }
+      frames += 1;
+      if (!frameWindowStart) frameWindowStart = now;
+      if (now - frameWindowStart >= 3e3) {
+        const elapsed = now - frameWindowStart;
+        if (onDiagnostic) {
+          onDiagnostic({
+            event: "fps",
+            fps: Math.round(frames * 1e3 / elapsed),
+            workMs: Math.round(tickWork * 10 / frames) / 10,
+            playing: bridge.playing
+          });
+        }
+        frames = 0;
+        tickWork = 0;
+        frameWindowStart = now;
+      }
+      tickWork += performance.now() - now;
       frame = requestAnimationFrame(tick);
     }
     function open() {
@@ -4019,6 +4074,11 @@
       root.classList.add(OPEN_CLASS);
       requestAnimationFrame(() => root.classList.add(SHOWN_CLASS));
       bridge.resample();
+      const cover = bridge.song && bridge.song.cover;
+      if (cover) {
+        const preload = new Image();
+        preload.src = cover;
+      }
       lastFrameAt = 0;
       lastPositionSent = -1;
       lastPlaying = null;
@@ -4056,7 +4116,7 @@
       closeTimer = setTimeout(() => {
         node.classList.remove(OPEN_CLASS);
         if (ui && ui.ready) ui.unmount();
-      }, 240);
+      }, Math.round(520 * animScale));
       cancelAnimationFrame(frame);
       frame = 0;
       lastFrameAt = 0;
@@ -4072,6 +4132,11 @@
       close: closeOverlay,
       toggle,
       ensurePlayer: ensureUi,
+      /** Duration multiplier for the overlay's own open/close transition. */
+      setAnimScale(value) {
+        const scale = Number(value);
+        animScale = scale > 0 ? scale : 1;
+      },
       applySettings(values) {
         pendingSettings = values;
         if (ui && ui.ready) ui.applySettings(values);
@@ -4243,6 +4308,15 @@
     let stopWatching = () => {
     };
     let statusText = "";
+    let advanceStreak = 0;
+    let lastDelta = 0;
+    let lastAdvanced = false;
+    function currentPosition() {
+      const elapsed = sample.playing ? performance.now() - sampledAt : 0;
+      const duration = sample.durationMs || song && song.durationMs || 0;
+      const position = sample.positionMs + elapsed;
+      return duration ? Math.min(position, duration) : position;
+    }
     function apply(state) {
       if (!state || !state.song) {
         if (song) {
@@ -4253,10 +4327,18 @@
       }
       const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
       const advanced = state.positionMs - sample.positionMs > SAMPLE_INTERVAL / 2;
-      const playing = state.playing || advanced && state.song.id === (song && song.id);
+      advanceStreak = advanced ? advanceStreak + 1 : 0;
+      lastDelta = state.positionMs - sample.positionMs;
+      lastAdvanced = advanced;
+      const playing = state.playing || advanceStreak >= 2 && state.song.id === (song && song.id);
+      const projected = playing ? state.positionMs : Math.max(state.positionMs, currentPosition());
       song = state.song;
       statusText = state.statusText || "";
-      sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
+      sample = {
+        positionMs: Math.abs(projected - state.positionMs) < 1500 ? projected : state.positionMs,
+        playing,
+        durationMs: state.durationMs
+      };
       sampledAt = performance.now();
       if (changed) song.changedAt = performance.now();
     }
@@ -4311,13 +4393,14 @@
       },
       /** Progress right now, interpolated from the last sample. */
       get positionMs() {
-        const elapsed = sample.playing ? performance.now() - sampledAt : 0;
-        const duration = sample.durationMs || song && song.durationMs || 0;
-        const position = sample.positionMs + elapsed;
-        return duration ? Math.min(position, duration) : position;
+        return currentPosition();
       },
       get playing() {
         return sample.playing;
+      },
+      /** Why the sampler thinks the track is playing; only for the diagnostic. */
+      get debug() {
+        return { streak: advanceStreak, delta: Math.round(lastDelta), advanced: lastAdvanced };
       },
       get durationMs() {
         return sample.durationMs || song && song.durationMs || 0;
@@ -4331,7 +4414,11 @@
   var FILE_NAME = "amll-lyrics-settings.json";
   var DEFAULTS = {
     size: "medium",
-    background: "titanium",
+    background: "mesh",
+    bgFps: 60,
+    bgScale: 1,
+    bgStatic: "off",
+    animSpeed: "normal",
     blur: "on",
     scale: "on",
     spring: "on",
@@ -4344,6 +4431,7 @@
     showVolume: "on",
     showControls: "on"
   };
+  var RENDERER_IDS = ["mesh", "pixi", "titanium", "css-bg"];
   var SECTIONS = [
     {
       id: "lyric",
@@ -4409,14 +4497,54 @@
         {
           type: "select",
           key: "background",
-          label: "\u80CC\u666F\u6548\u679C",
-          hint: "AMLL \u81EA\u5E26\u7684\u6548\u679C\uFF1B\u6D45\u8272\u5C01\u9762\u4E0A\u6D41\u5149\u6E10\u53D8\u4F1A\u8BA9\u767D\u5B57\u53D1\u7070",
+          label: "\u80CC\u666F\u6E32\u67D3\u5668",
+          hint: "\u548C AMLL Player \u7684\u8BBE\u7F6E\u9875\u4E00\u81F4\uFF0C\u7F3A\u7701\u662F\u7F51\u683C\u6E10\u53D8",
           options: [
-            ["titanium", "\u949B\u5408\u91D1\uFF08\u63A8\u8350\uFF09"],
-            ["mesh", "\u6D41\u5149\u6E10\u53D8"],
-            ["pixi", "\u5C01\u9762\u6D41\u52A8"],
-            ["isolation", "\u5C01\u9762\u5B64\u7ACB"],
-            ["css-bg", "\u7EAF\u8272\u5C01\u9762"]
+            ["mesh", "\u7F51\u683C\u6E10\u53D8"],
+            ["pixi", "PixiJS \u6D41\u52A8"],
+            ["titanium", "\u949B\u91D1\u5C5E\u6D41\u6C99"],
+            ["css-bg", "CSS \u80CC\u666F"]
+          ]
+        },
+        {
+          type: "range",
+          key: "bgFps",
+          label: "\u80CC\u666F\u6700\u9AD8\u5E27\u6570",
+          hint: "AMLL \u7684 lyricBackgroundFPS\uFF0C\u8D8A\u9AD8\u8D8A\u5403 CPU",
+          min: 1,
+          max: 120,
+          step: 1
+        },
+        {
+          type: "range",
+          key: "bgScale",
+          label: "\u80CC\u666F\u6E32\u67D3\u500D\u7387",
+          hint: "AMLL \u7684 lyricBackgroundRenderScale\uFF0C\u8D8A\u4F4E\u8D8A\u7701",
+          min: 0.25,
+          max: 1.5,
+          step: 0.05
+        },
+        {
+          type: "switch",
+          key: "bgStatic",
+          label: "\u80CC\u666F\u9759\u6001\u6A21\u5F0F",
+          hint: "\u53EA\u5728\u5207\u6B4C\u65F6\u66F4\u65B0\u80CC\u666F\uFF0C\u5361\u987F\u65F6\u53EF\u4EE5\u6253\u5F00"
+        }
+      ]
+    },
+    {
+      id: "motion",
+      title: "\u52A8\u753B",
+      items: [
+        {
+          type: "select",
+          key: "animSpeed",
+          label: "\u52A8\u753B\u901F\u5EA6",
+          hint: "\u6B4C\u8BCD\u9875\u5347\u8D77\uFF0F\u6536\u8D77\u3001\u64AD\u653E\u5217\u8868\u3001\u8BBE\u7F6E\u9875\u7684\u8FC7\u6E21\u65F6\u957F",
+          options: [
+            ["slow", "\u6162\uFF081.6 \u500D\u65F6\u957F\uFF09"],
+            ["normal", "\u6B63\u5E38"],
+            ["fast", "\u5FEB\uFF080.6 \u500D\u65F6\u957F\uFF09"]
           ]
         }
       ]
@@ -4494,6 +4622,7 @@
           }
         }
         values = next;
+        if (!RENDERER_IDS.includes(values.background)) values.background = "mesh";
         if (onDiagnostic) onDiagnostic({ event: "settings", step: "loaded", values });
         notify("load");
         return values;
@@ -4655,7 +4784,10 @@
         const key = input.getAttribute("data-key");
         if (document.activeElement !== input) input.value = String(values[key]);
         const readout = root.querySelector('[data-readout="' + key + '"]');
-        if (readout) readout.textContent = Number(values[key]).toFixed(2);
+        if (readout) {
+          const value = Number(values[key]);
+          readout.textContent = Number.isInteger(value) ? String(value) : value.toFixed(2);
+        }
       }
     }
     let closeTimer = 0;
@@ -4865,6 +4997,9 @@
       version: "0.4.0",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
+        const scale = ANIM_SCALE[values.animSpeed] || 1;
+        document.documentElement.style.setProperty("--amll-anim", String(scale));
+        overlay.setAnimScale(scale);
         overlay.applySettings(values);
         report2({ event: "settings-apply", reason, values });
       },
@@ -4891,6 +5026,7 @@
         });
       });
     });
+    const ANIM_SCALE = { slow: 1.6, normal: 1, fast: 0.6 };
     function watchKeyboard() {
       const onKeyDown = (event) => {
         if (event.key === "Escape" && settings.isOpen()) {
