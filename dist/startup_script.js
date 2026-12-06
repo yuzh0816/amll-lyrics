@@ -10,7 +10,8 @@
   position: fixed;
   right: 20px;
   bottom: 84px;
-  z-index: 2147482000;
+  /* Above the overlay, otherwise the open view covers the only way back out. */
+  z-index: 2147483001;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -180,12 +181,29 @@
 
   // src/amll-loader.js
   var BUNDLE_NAME = "amll-core.bundle.js";
-  var RELATIVE_DIRS = [
-    "plugins_runtime/amll-lyrics",
-    "plugins/amll-lyrics",
-    "plugins_runtime/BnCompat/../amll-lyrics"
-  ];
-  var FALLBACK_PATHS = ["C:/betterncm/" + BUNDLE_NAME];
+  function report(step, path, tookMs, length, error) {
+    if (typeof window.__amllDiag === "function") {
+      window.__amllDiag({ event: "loader", step, path, tookMs, length, error: error || null });
+    }
+  }
+  var RELATIVE_DIRS = ["plugins_runtime/amll-lyrics", "plugins/amll-lyrics"];
+  var READ_TIMEOUT = 5e3;
+  function withTimeout(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(label + " timed out after " + ms + "ms")), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+  }
+  var FALLBACK_PATHS = [];
   var pending = null;
   async function resolveBase() {
     try {
@@ -208,11 +226,16 @@
     for (const path of FALLBACK_PATHS) paths.push(path);
     const failures = [];
     for (const path of paths) {
+      const startedAt = Date.now();
       try {
-        const source = await fs.readFileText(path);
+        report("read-start", path, 0, 0);
+        const source = await withTimeout(Promise.resolve(fs.readFileText(path)), READ_TIMEOUT, "read");
+        report("read-done", path, Date.now() - startedAt, typeof source === "string" ? source.length : -1);
+        report("read", path, Date.now() - startedAt, typeof source === "string" ? source.length : -1);
         if (typeof source === "string" && source.length > 1024) return source;
         failures.push(`${path}: ${String(source).slice(0, 40)}`);
       } catch (error) {
+        report("read-failed", path, Date.now() - startedAt, -1, error && error.message || String(error));
         failures.push(`${path}: ${error && error.message || error}`);
       }
     }
@@ -222,7 +245,9 @@
     if (window.__AMLL && window.__AMLL.LyricPlayer) return Promise.resolve(window.__AMLL);
     if (pending) return pending;
     pending = readSource().then((source) => {
+      const startedAt = Date.now();
       new Function(source)();
+      report("evaluated", "", Date.now() - startedAt, source.length);
       if (!window.__AMLL || !window.__AMLL.LyricPlayer) throw new Error("bundle did not expose LyricPlayer");
       return window.__AMLL;
     }).catch((error) => {
@@ -2800,12 +2825,73 @@
     const trimmed = String(text || "").trim();
     return trimmed.charAt(0) === "{";
   }
+  var ROUTE_TIMEOUT = 6e3;
+  function withTimeout2(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(label + " timed out after " + ms + "ms")), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+  }
+  function fetchWithTimeout(url) {
+    const options = { credentials: "include" };
+    if (typeof AbortController !== "function") return fetch(url, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ROUTE_TIMEOUT);
+    return fetch(url, { ...options, signal: controller.signal }).then(
+      (response) => {
+        clearTimeout(timer);
+        return response;
+      },
+      (error) => {
+        clearTimeout(timer);
+        throw error;
+      }
+    );
+  }
+  function xhrText(url, ms) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      let settled = false;
+      const finish = (run) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        run();
+      };
+      const timer = setTimeout(() => {
+        finish(() => {
+          try {
+            xhr.abort();
+          } catch (error) {
+          }
+          reject(new Error("xhr timed out after " + ms + "ms"));
+        });
+      }, ms);
+      xhr.open("GET", url, true);
+      xhr.withCredentials = true;
+      xhr.onload = () => finish(() => resolve(String(xhr.responseText || "")));
+      xhr.onerror = () => finish(() => reject(new Error("xhr network error")));
+      try {
+        xhr.send();
+      } catch (error) {
+        finish(() => reject(error));
+      }
+    });
+  }
   async function request(query, trace) {
     const attempts = [
-      // The renderer is not subject to cross-origin limits here (the client runs
-      // with web security off), so a plain fetch reaches the public lyric endpoint
-      // and brings the login cookies along. This is the route that actually works.
-      ["fetch-absolute", () => fetch(NET_EASE + query, { credentials: "include" })]
+      ["xhr", () => xhrText(NET_EASE + query, ROUTE_TIMEOUT)],
+      // Kept as a fallback: other builds may not need the XHR detour.
+      ["fetch-absolute", () => fetchWithTimeout(NET_EASE + query)]
     ];
     const bridge = nativeFetch();
     if (bridge) {
@@ -2814,7 +2900,7 @@
     }
     for (const [label, run] of attempts) {
       try {
-        const text = await readBody(await run());
+        const text = await withTimeout2(Promise.resolve(run()).then(readBody), ROUTE_TIMEOUT, label);
         if (trace) trace(label, `${text.length} bytes`);
         if (looksLikeJson(text)) return text;
       } catch (error) {
@@ -2882,6 +2968,7 @@
     let lastFrameAt = 0;
     let playing = false;
     let loadedSongId = "";
+    let activeSongId = "";
     let loadToken = 0;
     function el(tag, className, parent) {
       const node = document.createElement(tag);
@@ -2933,6 +3020,7 @@
         player.setWordFadeWidth(0.5);
         playerHost.appendChild(player.getElement());
         lyricPlayer = player;
+        if (onDiagnostic) onDiagnostic({ event: "player-mounted" });
         return player;
       }).catch((error) => {
         statusNode.textContent = "\u6B4C\u8BCD\u7EC4\u4EF6\u52A0\u8F7D\u5931\u8D25";
@@ -2964,10 +3052,14 @@
     }
     function loadLyrics(song) {
       if (!song || !song.id) {
+        activeSongId = "";
+        loadedSongId = "";
         setTrack(null);
         statusNode.textContent = "";
+        if (lyricPlayer) lyricPlayer.setLyricLines([]);
         return;
       }
+      activeSongId = song.id;
       const token = ++loadToken;
       setTrack(song);
       statusNode.textContent = "\u6B4C\u8BCD\u52A0\u8F7D\u4E2D\u2026";
@@ -3000,9 +3092,9 @@
       const delta = lastFrameAt ? now - lastFrameAt : 0;
       lastFrameAt = now;
       const current = bridge.song;
-      if (current && current.id !== loadedSongId) {
+      if (current && current.id !== activeSongId) {
         loadLyrics(current);
-      } else if (!current && loadedSongId) {
+      } else if (!current && activeSongId) {
         loadLyrics(null);
       }
       if (lyricPlayer) {
@@ -3023,6 +3115,16 @@
       bridge.resample();
       lastFrameAt = 0;
       playing = bridge.playing;
+      if (onDiagnostic) {
+        onDiagnostic({
+          event: "open",
+          song: bridge.song ? bridge.song.id : null,
+          name: bridge.song ? bridge.song.name : null,
+          artist: bridge.song ? bridge.song.artists : null,
+          positionMs: Math.round(bridge.positionMs),
+          playing: bridge.playing
+        });
+      }
       loadLyrics(bridge.song);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
@@ -3033,6 +3135,7 @@
       cancelAnimationFrame(frame);
       frame = 0;
       lastFrameAt = 0;
+      if (onDiagnostic) onDiagnostic({ event: "close" });
       if (typeof options.onClosed === "function") options.onClosed();
     }
     function toggle() {
@@ -3051,7 +3154,9 @@
   }
 
   // src/player.js
-  var SAMPLE_INTERVAL = 500;
+  var SAMPLE_INTERVAL = 250;
+  var INFLINK_WAIT = 500;
+  var INFLINK_TRIES = 40;
   function ncm() {
     const api = window.betterncm;
     return api && api.ncm ? api.ncm : null;
@@ -3063,67 +3168,119 @@
     }
     return "";
   }
+  function createInfLinkWatcher(onReady) {
+    let timer = 0;
+    let tries = 0;
+    function stop() {
+      if (timer) clearInterval(timer);
+      timer = 0;
+    }
+    function check() {
+      const api = window.InfLinkApi;
+      if (api && typeof api.getCurrentSong === "function") {
+        stop();
+        onReady(api);
+        return;
+      }
+      tries += 1;
+      if (tries * INFLINK_WAIT >= INFLINK_TRIES * INFLINK_WAIT) stop();
+    }
+    check();
+    if (!timer && !(window.InfLinkApi && window.InfLinkApi.getCurrentSong)) {
+      timer = setInterval(check, INFLINK_WAIT);
+    }
+    return stop;
+  }
   function normaliseSong(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const id = raw.id || raw.songId || "";
-    if (!id) return null;
-    const artists = raw.artists || raw.ar || raw.artist || raw.singers;
-    let names = "";
-    if (Array.isArray(artists)) {
-      names = artists.map((artist) => artist && (artist.name || artist.nickname) || "").filter(Boolean).join("/");
-    } else if (typeof artists === "string") {
-      names = artists;
-    } else if (artists && typeof artists === "object") {
-      names = firstString(artists.name, artists.nickname);
-    }
+    const id = raw.id || raw.songId || raw.ncmId || raw.trackId || "";
+    const name = firstString(raw.name, raw.songName, raw.title);
+    if (!id && !name) return null;
     const album = raw.album || raw.al || {};
-    const cover = firstString(
-      album.picUrl,
-      album.picUrl_300,
-      album.picUrl_130,
-      raw.picUrl,
-      raw.cover,
-      raw.imgUrl
-    );
-    return {
-      id: String(id),
-      name: firstString(raw.name, raw.songName, raw.title) || "\u672A\u77E5\u6B4C\u66F2",
-      artists: names,
-      album: firstString(album.name, raw.albumName),
-      cover,
-      durationMs: Number(raw.duration || raw.dt || raw.interval || 0)
-    };
-  }
-  function readMediaElement() {
-    const element = document.querySelector("audio, video");
-    if (!element) return null;
-    const time = Number(element.currentTime);
-    if (!Number.isFinite(time) || time <= 0) return null;
-    const duration = Number.isFinite(element.duration) ? element.duration * 1e3 : 0;
-    return {
-      positionMs: time * 1e3,
-      playing: !element.paused && !element.ended,
-      durationMs: duration
-    };
-  }
-  function readFrameworkPlaying() {
-    const api = ncm();
-    if (!api || typeof api.getPlaying !== "function") return null;
-    let state = null;
-    try {
-      state = api.getPlaying();
-    } catch (error) {
-      return null;
+    const cover = raw.cover && typeof raw.cover === "object" ? raw.cover.url : raw.cover;
+    let artists = raw.artists || raw.ar || raw.artist || raw.singers || raw.authorName;
+    if (Array.isArray(artists)) {
+      artists = artists.map((artist) => artist && (artist.name || artist.nickname) || "").filter(Boolean).join("/");
+    } else if (artists && typeof artists === "object") {
+      artists = firstString(artists.name, artists.nickname);
     }
-    const data = state && state.data;
-    if (!data) return null;
-    const progress = Number(data.progress || data.position || data.currentTime || 0);
-    const duration = Number(data.duration || data.dt || 0);
-    if (!progress && !duration) return null;
     return {
-      positionMs: progress,
-      playing: typeof data.playing === "boolean" ? data.playing : !data.paused,
-      durationMs: duration
+      id: id ? String(id) : "",
+      name: name || "\u672A\u77E5\u6B4C\u66F2",
+      artists: typeof artists === "string" ? artists : "",
+      album: firstString(album.name, raw.albumName),
+      cover: firstString(cover, raw.picUrl, album.picUrl, raw.imgUrl),
+      durationMs: Number(raw.duration || raw.durationMs || raw.dt || album.duration || 0)
+    };
+  }
+  function songFromTitle() {
+    const title = String(document.title || "").trim();
+    if (!title || title === "\u7F51\u6613\u4E91\u97F3\u4E50") return null;
+    const separator = title.lastIndexOf(" - ");
+    if (separator <= 0) return { id: "", name: title, artists: "", album: "", cover: "", durationMs: 0 };
+    return {
+      id: "",
+      name: title.slice(0, separator).trim(),
+      artists: title.slice(separator + 3).trim(),
+      album: "",
+      cover: "",
+      durationMs: 0
+    };
+  }
+  function readInfLink(api) {
+    let rawSong = null;
+    let timeline = null;
+    let status = "";
+    try {
+      rawSong = api.getCurrentSong();
+    } catch (error) {
+      rawSong = null;
+    }
+    try {
+      timeline = api.getTimeline();
+    } catch (error) {
+      timeline = null;
+    }
+    try {
+      status = String(api.getPlaybackStatus() || "");
+    } catch (error) {
+      status = "";
+    }
+    const song = normaliseSong(rawSong);
+    if (!song) return { song: null, positionMs: 0, playing: false, durationMs: 0 };
+    const position = Number(timeline && (timeline.currentTime ?? timeline.position)) || 0;
+    const duration = Number(timeline && (timeline.totalTime ?? timeline.duration)) || song.durationMs;
+    return {
+      song,
+      positionMs: position,
+      playing: /play/i.test(status),
+      durationMs: duration || song.durationMs
+    };
+  }
+  function readBetterNcm() {
+    const api = ncm();
+    if (!api) return null;
+    let rawSong = null;
+    try {
+      rawSong = typeof api.getPlayingSong === "function" ? api.getPlayingSong() : null;
+    } catch (error) {
+      rawSong = null;
+    }
+    let data = null;
+    try {
+      const state = typeof api.getPlaying === "function" ? api.getPlaying() : null;
+      data = state && state.data;
+    } catch (error) {
+      data = null;
+    }
+    const song = normaliseSong(rawSong);
+    const position = Number(data && (data.progress || data.position)) || 0;
+    if (!song) return null;
+    return {
+      song,
+      positionMs: position,
+      playing: Boolean(data && (typeof data.playing === "boolean" ? data.playing : !data.paused)),
+      durationMs: Number(data && data.duration) || song.durationMs
     };
   }
   function createPlayerBridge() {
@@ -3131,33 +3288,65 @@
     let sample = { positionMs: 0, playing: false, durationMs: 0 };
     let sampledAt = 0;
     let timer = 0;
-    function sampleNow() {
-      const state = readMediaElement() || readFrameworkPlaying();
-      if (state) sample = state;
-      sampledAt = performance.now();
-    }
-    function poll() {
-      const api = ncm();
-      let next = null;
-      try {
-        next = api && typeof api.getPlayingSong === "function" ? normaliseSong(api.getPlayingSong()) : null;
-      } catch (error) {
-        next = null;
+    let infLink = null;
+    let stopWatching = () => {
+    };
+    function apply(state) {
+      if (!state || !state.song) {
+        if (song) {
+          song = null;
+          sample = { positionMs: 0, playing: false, durationMs: 0 };
+        }
+        return;
       }
-      if ((next && next.id) !== (song && song.id)) {
-        song = next && next.id ? next : null;
-        sample = { positionMs: 0, playing: false, durationMs: song ? song.durationMs : 0 };
+      const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
+      song = state.song;
+      sample = { positionMs: state.positionMs, playing: state.playing, durationMs: state.durationMs };
+      sampledAt = performance.now();
+      if (changed) song.changedAt = performance.now();
+    }
+    function sampleNow() {
+      if (infLink) {
+        apply(readInfLink(infLink));
+        return;
+      }
+      const fallback = readBetterNcm();
+      if (fallback) {
+        apply(fallback);
+        return;
+      }
+      const titled = songFromTitle();
+      if (titled) {
+        apply({ song: titled, positionMs: sample.positionMs, playing: sample.playing, durationMs: 0 });
+      } else {
+        apply(null);
+      }
+    }
+    function onInfLinkEvent() {
+      sampleNow();
+    }
+    function attach(api) {
+      infLink = api;
+      try {
+        api.addEventListener("songChange", onInfLinkEvent);
+        api.addEventListener("playStateChange", onInfLinkEvent);
+      } catch (error) {
       }
       sampleNow();
     }
     return {
       start() {
-        poll();
-        timer = setInterval(poll, SAMPLE_INTERVAL);
+        sampleNow();
+        stopWatching = createInfLinkWatcher((api) => {
+          attach(api);
+          sampleNow();
+        });
+        timer = setInterval(sampleNow, SAMPLE_INTERVAL);
       },
       stop() {
         clearInterval(timer);
         timer = 0;
+        stopWatching();
       },
       get song() {
         return song;
@@ -3190,10 +3379,12 @@
     let entryButton = null;
     const overlay = createOverlay({
       bridge,
-      onDiagnostic: report,
+      onDiagnostic: report2,
       onClosed: () => syncEntry()
     });
     window.__amllLyrics = { bridge, overlay };
+    window.__amllDiag = report2;
+    window.__amllWriteDiag = writeDiag;
     function syncEntry() {
       if (!entryButton) return;
       entryButton.classList.toggle("amll-entry-on", overlay.isOpen());
@@ -3204,12 +3395,13 @@
       whenViewportReady(() => {
         injectStyles();
         entryButton = createEntryButton(() => {
+          report2({ event: "entry-click" });
           injectStyles();
           overlay.toggle();
           syncEntry();
         });
         syncEntry();
-        report({
+        report2({
           event: "ready",
           hasBetterncm: Boolean(window.betterncm),
           hasNcm: Boolean(window.betterncm && window.betterncm.ncm),
@@ -3314,19 +3506,26 @@
       return Promise.resolve("");
     }
   }
-  function report(payload) {
-    writeDiag("amll-diag.txt", JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...payload }, null, 1));
+  var diagEvents = [];
+  function report2(payload) {
+    diagEvents.push({ ms: Math.round(performance.now()), ...payload });
+    if (diagEvents.length > 80) diagEvents.shift();
+    writeDiag("amll-diag.txt", JSON.stringify(diagEvents));
   }
+  var writeQueue = Promise.resolve();
   function writeDiag(fileName, text) {
-    return dataPath().then((base) => writeAt(base, fileName, text));
+    writeQueue = writeQueue.then(() => dataPath()).then((base) => writeAt(base, fileName, text)).catch(() => {
+    });
+    return writeQueue;
   }
   function writeAt(base, fileName, text) {
     if (!base) return;
     const target = base.replace(/[\\/]+$/, "") + "/" + fileName;
     const api = window.betterncm;
+    const payload = text.length < 8192 ? text + " ".repeat(8192 - text.length) : text;
     try {
       if (api && api.fs && typeof api.fs.writeFileText === "function") {
-        api.fs.writeFileText(target, text);
+        api.fs.writeFileText(target, payload);
         return;
       }
     } catch (error) {
@@ -3336,7 +3535,7 @@
       fetch(BETTERNCM_API_PATH + "/fs/write_file_text?path=" + encodeURIComponent(target), {
         method: "POST",
         headers: { BETTERNCM_API_KEY },
-        body: text
+        body: payload
       });
     } catch (error) {
     }

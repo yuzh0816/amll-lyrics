@@ -7,15 +7,37 @@
 
 const BUNDLE_NAME = 'amll-core.bundle.js';
 
+function report(step, path, tookMs, length, error) {
+  if (typeof window.__amllDiag === 'function') {
+    window.__amllDiag({ event: 'loader', step, path, tookMs, length, error: error || null });
+  }
+}
+
 // The plugin runtime directory, plus a couple of fallbacks: getDataPath() is a
 // promise in this build and its exact tail differs between installer versions.
-const RELATIVE_DIRS = [
-  'plugins_runtime/amll-lyrics',
-  'plugins/amll-lyrics',
-  'plugins_runtime/BnCompat/../amll-lyrics'
-];
+const RELATIVE_DIRS = ['plugins_runtime/amll-lyrics', 'plugins/amll-lyrics'];
 
-const FALLBACK_PATHS = ['C:/betterncm/' + BUNDLE_NAME];
+// betterncm.fs.readFileText occasionally never settles on this build, so every
+// read is bounded - a stuck promise here is what left the view on "loading".
+const READ_TIMEOUT = 5000;
+
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label + ' timed out after ' + ms + 'ms')), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+const FALLBACK_PATHS = [];
 
 let pending = null;
 
@@ -42,11 +64,16 @@ async function readSource() {
 
   const failures = [];
   for (const path of paths) {
+    const startedAt = Date.now();
     try {
-      const source = await fs.readFileText(path);
+      report('read-start', path, 0, 0);
+      const source = await withTimeout(Promise.resolve(fs.readFileText(path)), READ_TIMEOUT, 'read');
+      report('read-done', path, Date.now() - startedAt, typeof source === 'string' ? source.length : -1);
+      report('read', path, Date.now() - startedAt, typeof source === 'string' ? source.length : -1);
       if (typeof source === 'string' && source.length > 1024) return source;
       failures.push(`${path}: ${String(source).slice(0, 40)}`);
     } catch (error) {
+      report('read-failed', path, Date.now() - startedAt, -1, (error && error.message) || String(error));
       failures.push(`${path}: ${(error && error.message) || error}`);
     }
   }
@@ -60,7 +87,10 @@ export function loadAmll() {
   pending = readSource()
     .then((source) => {
       // eslint-disable-next-line no-new-func
+      const startedAt = Date.now();
+      // eslint-disable-next-line no-new-func
       new Function(source)();
+      report('evaluated', '', Date.now() - startedAt, source.length);
       if (!window.__AMLL || !window.__AMLL.LyricPlayer) throw new Error('bundle did not expose LyricPlayer');
       return window.__AMLL;
     })

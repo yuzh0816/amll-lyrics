@@ -36,12 +36,82 @@ function looksLikeJson(text) {
  * @param {string} query
  * @param {(attempt: string, result: string) => void} [trace]
  */
+const ROUTE_TIMEOUT = 6000;
+
+/** A route that never settles must not leave the view stuck on "loading". */
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label + ' timed out after ' + ms + 'ms')), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+function fetchWithTimeout(url) {
+  const options = { credentials: 'include' };
+  if (typeof AbortController !== 'function') return fetch(url, options);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ROUTE_TIMEOUT);
+  return fetch(url, { ...options, signal: controller.signal }).then(
+    (response) => {
+      clearTimeout(timer);
+      return response;
+    },
+    (error) => {
+      clearTimeout(timer);
+      throw error;
+    }
+  );
+}
+
+// Measured in the 3.1.23 renderer: a cross-origin `fetch` to music.163.com fails
+// with "Failed to fetch" while the very same URL over XMLHttpRequest returns
+// 200 + JSON, so XHR is the primary transport here.
+function xhrText(url, ms) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (run) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      run();
+    };
+    const timer = setTimeout(() => {
+      finish(() => {
+        try {
+          xhr.abort();
+        } catch (error) {
+          /* already closed */
+        }
+        reject(new Error('xhr timed out after ' + ms + 'ms'));
+      });
+    }, ms);
+    xhr.open('GET', url, true);
+    xhr.withCredentials = true;
+    xhr.onload = () => finish(() => resolve(String(xhr.responseText || '')));
+    xhr.onerror = () => finish(() => reject(new Error('xhr network error')));
+    try {
+      xhr.send();
+    } catch (error) {
+      finish(() => reject(error));
+    }
+  });
+}
+
 async function request(query, trace) {
   const attempts = [
-    // The renderer is not subject to cross-origin limits here (the client runs
-    // with web security off), so a plain fetch reaches the public lyric endpoint
-    // and brings the login cookies along. This is the route that actually works.
-    ['fetch-absolute', () => fetch(NET_EASE + query, { credentials: 'include' })]
+    ['xhr', () => xhrText(NET_EASE + query, ROUTE_TIMEOUT)],
+    // Kept as a fallback: other builds may not need the XHR detour.
+    ['fetch-absolute', () => fetchWithTimeout(NET_EASE + query)]
   ];
   const bridge = nativeFetch();
   if (bridge) {
@@ -53,7 +123,7 @@ async function request(query, trace) {
 
   for (const [label, run] of attempts) {
     try {
-      const text = await readBody(await run());
+      const text = await withTimeout(Promise.resolve(run()).then(readBody), ROUTE_TIMEOUT, label);
       if (trace) trace(label, `${text.length} bytes`);
       if (looksLikeJson(text)) return text;
     } catch (error) {

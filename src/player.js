@@ -1,18 +1,20 @@
-// Thin bridge over whatever the client exposes for "what is playing" and "how far
-// into it we are".
+// Where the current track and its playback position come from.
 //
-// What this build of the client actually offers, checked against a live renderer:
-//   * `betterncm.ncm.getPlayingSong()` returns the current track, or null while
-//     nothing plays;
-//   * there is no <audio>/<video> element to read - audio is decoded outside the
-//     renderer;
-//   * `betterncm.ncm.getPlaying()` throws while idle and carries `data.progress`
-//     in milliseconds once something plays.
+// Measured against a live 3.1.23 renderer, not assumed:
+//   * `betterncm.ncm.getPlayingSong()` returns null and `getPlaying()` throws even
+//     while music is playing - those BetterNCM hooks do not match this client
+//     build, so they are only a fallback;
+//   * there is no <audio>/<video> element and no iframe: audio is decoded outside
+//     the renderer, so the DOM cannot be scraped for a position;
+//   * the InfLink plugin (https://github.com/InfLink-rs) exposes a stable state
+//     API on `window.InfLinkApi` with the song, its NetEase id, the position and
+//     the play state. That is the primary source here.
 //
-// So progress comes from the framework and is interpolated with the wall clock
-// between samples, which keeps the karaoke timing smooth without polling fast.
+// Without InfLink the plugin still shows lyrics, it just cannot follow playback.
 
-const SAMPLE_INTERVAL = 500;
+const SAMPLE_INTERVAL = 250;
+const INFLINK_WAIT = 500;
+const INFLINK_TRIES = 40;
 
 function ncm() {
   const api = window.betterncm;
@@ -27,72 +29,134 @@ function firstString() {
   return '';
 }
 
+/** InfLink may load after this script, so wait for it instead of giving up. */
+function createInfLinkWatcher(onReady) {
+  let timer = 0;
+  let tries = 0;
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = 0;
+  }
+  function check() {
+    const api = window.InfLinkApi;
+    if (api && typeof api.getCurrentSong === 'function') {
+      stop();
+      onReady(api);
+      return;
+    }
+    tries += 1;
+    if (tries * INFLINK_WAIT >= INFLINK_TRIES * INFLINK_WAIT) stop();
+  }
+  check();
+  if (!timer && !(window.InfLinkApi && window.InfLinkApi.getCurrentSong)) {
+    timer = setInterval(check, INFLINK_WAIT);
+  }
+  return stop;
+}
+
 function normaliseSong(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = raw.id || raw.songId || '';
-  if (!id) return null;
 
-  const artists = raw.artists || raw.ar || raw.artist || raw.singers;
-  let names = '';
+  const id = raw.id || raw.songId || raw.ncmId || raw.trackId || '';
+  const name = firstString(raw.name, raw.songName, raw.title);
+  if (!id && !name) return null;
+
+  const album = raw.album || raw.al || {};
+  const cover = raw.cover && typeof raw.cover === 'object' ? raw.cover.url : raw.cover;
+  let artists = raw.artists || raw.ar || raw.artist || raw.singers || raw.authorName;
   if (Array.isArray(artists)) {
-    names = artists
+    artists = artists
       .map((artist) => (artist && (artist.name || artist.nickname)) || '')
       .filter(Boolean)
       .join('/');
-  } else if (typeof artists === 'string') {
-    names = artists;
   } else if (artists && typeof artists === 'object') {
-    names = firstString(artists.name, artists.nickname);
+    artists = firstString(artists.name, artists.nickname);
   }
 
-  const album = raw.album || raw.al || {};
-  const cover = firstString(
-    album.picUrl, album.picUrl_300, album.picUrl_130, raw.picUrl, raw.cover, raw.imgUrl
-  );
-
   return {
-    id: String(id),
-    name: firstString(raw.name, raw.songName, raw.title) || '未知歌曲',
-    artists: names,
+    id: id ? String(id) : '',
+    name: name || '未知歌曲',
+    artists: typeof artists === 'string' ? artists : '',
     album: firstString(album.name, raw.albumName),
-    cover,
-    durationMs: Number(raw.duration || raw.dt || raw.interval || 0)
+    cover: firstString(cover, raw.picUrl, album.picUrl, raw.imgUrl),
+    durationMs: Number(raw.duration || raw.durationMs || raw.dt || album.duration || 0)
   };
 }
 
-/** No <audio>/<video> in this client, but keep the path for other builds. */
-function readMediaElement() {
-  const element = document.querySelector('audio, video');
-  if (!element) return null;
-  const time = Number(element.currentTime);
-  if (!Number.isFinite(time) || time <= 0) return null;
-  const duration = Number.isFinite(element.duration) ? element.duration * 1000 : 0;
+function songFromTitle() {
+  // The window title mirrors the playbar ("歌名 - 歌手"); no id, so lyrics can
+  // only be looked up by search.
+  const title = String(document.title || '').trim();
+  if (!title || title === '网易云音乐') return null;
+  const separator = title.lastIndexOf(' - ');
+  if (separator <= 0) return { id: '', name: title, artists: '', album: '', cover: '', durationMs: 0 };
   return {
-    positionMs: time * 1000,
-    playing: !element.paused && !element.ended,
-    durationMs: duration
+    id: '',
+    name: title.slice(0, separator).trim(),
+    artists: title.slice(separator + 3).trim(),
+    album: '',
+    cover: '',
+    durationMs: 0
   };
 }
 
-function readFrameworkPlaying() {
-  const api = ncm();
-  if (!api || typeof api.getPlaying !== 'function') return null;
-  let state = null;
+function readInfLink(api) {
+  let rawSong = null;
+  let timeline = null;
+  let status = '';
   try {
-    state = api.getPlaying();
+    rawSong = api.getCurrentSong();
   } catch (error) {
-    // Throws while idle ("Cannot read property 'data' of null").
-    return null;
+    rawSong = null;
   }
-  const data = state && state.data;
-  if (!data) return null;
-  const progress = Number(data.progress || data.position || data.currentTime || 0);
-  const duration = Number(data.duration || data.dt || 0);
-  if (!progress && !duration) return null;
+  try {
+    timeline = api.getTimeline();
+  } catch (error) {
+    timeline = null;
+  }
+  try {
+    status = String(api.getPlaybackStatus() || '');
+  } catch (error) {
+    status = '';
+  }
+
+  const song = normaliseSong(rawSong);
+  if (!song) return { song: null, positionMs: 0, playing: false, durationMs: 0 };
+
+  const position = Number(timeline && (timeline.currentTime ?? timeline.position)) || 0;
+  const duration = Number(timeline && (timeline.totalTime ?? timeline.duration)) || song.durationMs;
   return {
-    positionMs: progress,
-    playing: typeof data.playing === 'boolean' ? data.playing : !data.paused,
-    durationMs: duration
+    song,
+    positionMs: position,
+    playing: /play/i.test(status),
+    durationMs: duration || song.durationMs
+  };
+}
+
+function readBetterNcm() {
+  const api = ncm();
+  if (!api) return null;
+  let rawSong = null;
+  try {
+    rawSong = typeof api.getPlayingSong === 'function' ? api.getPlayingSong() : null;
+  } catch (error) {
+    rawSong = null;
+  }
+  let data = null;
+  try {
+    const state = typeof api.getPlaying === 'function' ? api.getPlaying() : null;
+    data = state && state.data;
+  } catch (error) {
+    data = null;
+  }
+  const song = normaliseSong(rawSong);
+  const position = Number(data && (data.progress || data.position)) || 0;
+  if (!song) return null;
+  return {
+    song,
+    positionMs: position,
+    playing: Boolean(data && (typeof data.playing === 'boolean' ? data.playing : !data.paused)),
+    durationMs: Number(data && data.duration) || song.durationMs
   };
 }
 
@@ -101,36 +165,70 @@ export function createPlayerBridge() {
   let sample = { positionMs: 0, playing: false, durationMs: 0 };
   let sampledAt = 0;
   let timer = 0;
+  let infLink = null;
+  let stopWatching = () => {};
 
-  function sampleNow() {
-    const state = readMediaElement() || readFrameworkPlaying();
-    if (state) sample = state;
+  function apply(state) {
+    if (!state || !state.song) {
+      if (song) {
+        song = null;
+        sample = { positionMs: 0, playing: false, durationMs: 0 };
+      }
+      return;
+    }
+    const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
+    song = state.song;
+    sample = { positionMs: state.positionMs, playing: state.playing, durationMs: state.durationMs };
     sampledAt = performance.now();
+    if (changed) song.changedAt = performance.now();
   }
 
-  function poll() {
-    const api = ncm();
-    let next = null;
-    try {
-      next = api && typeof api.getPlayingSong === 'function' ? normaliseSong(api.getPlayingSong()) : null;
-    } catch (error) {
-      next = null;
+  function sampleNow() {
+    if (infLink) {
+      apply(readInfLink(infLink));
+      return;
     }
-    if ((next && next.id) !== (song && song.id)) {
-      song = next && next.id ? next : null;
-      sample = { positionMs: 0, playing: false, durationMs: song ? song.durationMs : 0 };
+    const fallback = readBetterNcm();
+    if (fallback) {
+      apply(fallback);
+      return;
+    }
+    const titled = songFromTitle();
+    if (titled) {
+      apply({ song: titled, positionMs: sample.positionMs, playing: sample.playing, durationMs: 0 });
+    } else {
+      apply(null);
+    }
+  }
+
+  function onInfLinkEvent() {
+    sampleNow();
+  }
+
+  function attach(api) {
+    infLink = api;
+    try {
+      api.addEventListener('songChange', onInfLinkEvent);
+      api.addEventListener('playStateChange', onInfLinkEvent);
+    } catch (error) {
+      /* events are an optimisation; polling still works */
     }
     sampleNow();
   }
 
   return {
     start() {
-      poll();
-      timer = setInterval(poll, SAMPLE_INTERVAL);
+      sampleNow();
+      stopWatching = createInfLinkWatcher((api) => {
+        attach(api);
+        sampleNow();
+      });
+      timer = setInterval(sampleNow, SAMPLE_INTERVAL);
     },
     stop() {
       clearInterval(timer);
       timer = 0;
+      stopWatching();
     },
     get song() {
       return song;

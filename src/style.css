@@ -5,7 +5,8 @@
   position: fixed;
   right: 20px;
   bottom: 84px;
-  z-index: 2147482000;
+  /* Above the overlay, otherwise the open view covers the only way back out. */
+  z-index: 2147483001;
   display: flex;
   align-items: center;
   justify-content: center;

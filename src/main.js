@@ -24,6 +24,8 @@ function boot() {
     onClosed: () => syncEntry()
   });
   window.__amllLyrics = { bridge, overlay };
+  window.__amllDiag = report;
+  window.__amllWriteDiag = writeDiag;
 
   function syncEntry() {
     if (!entryButton) return;
@@ -38,6 +40,7 @@ function boot() {
       // anything appended to documentElement before that.
       injectStyles();
       entryButton = createEntryButton(() => {
+        report({ event: 'entry-click' });
         injectStyles();
         overlay.toggle();
         syncEntry();
@@ -180,8 +183,14 @@ function dataPath() {
  * Diagnostics land next to the plugin data, so a failed mount, an empty lyric
  * track or a parse error can be diagnosed without opening devtools.
  */
+// Events are accumulated in-page: the diag file can only be overwritten (not
+// appended), and a single "latest event" hid which stage actually stalled.
+const diagEvents = [];
+
 function report(payload) {
-  writeDiag('amll-diag.txt', JSON.stringify({ at: new Date().toISOString(), ...payload }, null, 1));
+  diagEvents.push({ ms: Math.round(performance.now()), ...payload });
+  if (diagEvents.length > 80) diagEvents.shift();
+  writeDiag('amll-diag.txt', JSON.stringify(diagEvents));
 }
 
 /**
@@ -189,17 +198,29 @@ function report(payload) {
  * is subject to fetch rewrites and connection races, and a diagnostic that
  * silently fails is worse than none.
  */
+let writeQueue = Promise.resolve();
+
 function writeDiag(fileName, text) {
-  return dataPath().then((base) => writeAt(base, fileName, text));
+  // Writes are serialised: the diag file only ever holds the latest event, and
+  // two reports resolving out of order used to hide the interesting one.
+  writeQueue = writeQueue
+    .then(() => dataPath())
+    .then((base) => writeAt(base, fileName, text))
+    .catch(() => {});
+  return writeQueue;
 }
 
 function writeAt(base, fileName, text) {
   if (!base) return;
   const target = base.replace(/[\\/]+$/, '') + '/' + fileName;
   const api = window.betterncm;
+  // fs.writeFileText overwrites in place instead of truncating, so a shorter
+  // payload leaves the tail of the previous one behind. Padding keeps the file
+  // parseable and always fully replaced.
+  const payload = text.length < 8192 ? text + ' '.repeat(8192 - text.length) : text;
   try {
     if (api && api.fs && typeof api.fs.writeFileText === 'function') {
-      api.fs.writeFileText(target, text);
+      api.fs.writeFileText(target, payload);
       return;
     }
   } catch (error) {
@@ -210,7 +231,7 @@ function writeAt(base, fileName, text) {
     fetch(BETTERNCM_API_PATH + '/fs/write_file_text?path=' + encodeURIComponent(target), {
       method: 'POST',
       headers: { BETTERNCM_API_KEY: BETTERNCM_API_KEY },
-      body: text
+      body: payload
     });
   } catch (error) {
     /* diagnostics must never break the plugin */

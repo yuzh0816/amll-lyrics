@@ -30,6 +30,9 @@ export function createOverlay(options) {
   let lastFrameAt = 0;
   let playing = false;
   let loadedSongId = '';
+  // The id currently loading, or the one that already failed: without this the
+  // frame loop restarts the request every frame and no result is ever shown.
+  let activeSongId = '';
   let loadToken = 0;
 
   function el(tag, className, parent) {
@@ -93,6 +96,7 @@ export function createOverlay(options) {
         player.setWordFadeWidth(0.5);
         playerHost.appendChild(player.getElement());
         lyricPlayer = player;
+        if (onDiagnostic) onDiagnostic({ event: 'player-mounted' });
         return player;
       })
       .catch((error) => {
@@ -127,10 +131,14 @@ export function createOverlay(options) {
 
   function loadLyrics(song) {
     if (!song || !song.id) {
+      activeSongId = '';
+      loadedSongId = '';
       setTrack(null);
       statusNode.textContent = '';
+      if (lyricPlayer) lyricPlayer.setLyricLines([]);
       return;
     }
+    activeSongId = song.id;
     const token = ++loadToken;
     setTrack(song);
     statusNode.textContent = '歌词加载中…';
@@ -171,9 +179,9 @@ export function createOverlay(options) {
     lastFrameAt = now;
 
     const current = bridge.song;
-    if (current && current.id !== loadedSongId) {
+    if (current && current.id !== activeSongId) {
       loadLyrics(current);
-    } else if (!current && loadedSongId) {
+    } else if (!current && activeSongId) {
       loadLyrics(null);
     }
 
@@ -197,6 +205,18 @@ export function createOverlay(options) {
     bridge.resample();
     lastFrameAt = 0;
     playing = bridge.playing;
+    if (onDiagnostic) {
+      // What the bridge believes at open time: the quickest way to tell a broken
+      // playback source from a broken lyric fetch.
+      onDiagnostic({
+        event: 'open',
+        song: bridge.song ? bridge.song.id : null,
+        name: bridge.song ? bridge.song.name : null,
+        artist: bridge.song ? bridge.song.artists : null,
+        positionMs: Math.round(bridge.positionMs),
+        playing: bridge.playing
+      });
+    }
     loadLyrics(bridge.song);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(tick);
@@ -208,6 +228,7 @@ export function createOverlay(options) {
     cancelAnimationFrame(frame);
     frame = 0;
     lastFrameAt = 0;
+    if (onDiagnostic) onDiagnostic({ event: 'close' });
     if (typeof options.onClosed === 'function') options.onClosed();
   }
 
