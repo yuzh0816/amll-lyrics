@@ -362,6 +362,172 @@
 .amll-about-link:hover {
   text-decoration: underline;
 }
+
+/* ------------------------------------------------------------------------- *
+ * Play queue
+ *
+ * AMLL Player opens its queue as a sheet over the lyric page; this is the same
+ * sheet, fed from the client's own queue instead of the player's local store.
+ * ------------------------------------------------------------------------- */
+
+.amll-playlist {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  max-width: 44%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: rgba(20, 20, 22, .82);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  backdrop-filter: blur(26px) saturate(1.4);
+  border-left: 1px solid rgba(255, 255, 255, .07);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, .3);
+  color: #f4f4f4;
+  font-family: inherit;
+  opacity: 0;
+  transform: translateX(102%);
+  transition: transform .28s cubic-bezier(.22, .61, .36, 1), opacity .2s ease;
+  pointer-events: none;
+}
+
+.amll-playlist.amll-playlist-shown {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.amll-playlist-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 14px 12px 20px;
+}
+
+.amll-playlist-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.amll-playlist-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.amll-playlist-count {
+  font-size: 12px;
+  color: rgba(255, 255, 255, .42);
+}
+
+.amll-playlist-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .06);
+  color: rgba(255, 255, 255, .66);
+  font-size: 16px;
+  line-height: 24px;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.amll-playlist-close:hover {
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+}
+
+.amll-playlist-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 8px 18px;
+}
+
+.amll-playlist-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.amll-playlist-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .14);
+  border-radius: 4px;
+}
+
+.amll-playlist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color .14s ease;
+}
+
+.amll-playlist-row:hover {
+  background: rgba(255, 255, 255, .07);
+}
+
+.amll-playlist-row-active {
+  background: rgba(255, 255, 255, .1);
+}
+
+.amll-playlist-index {
+  flex: 0 0 20px;
+  text-align: right;
+  font-size: 12px;
+  color: rgba(255, 255, 255, .34);
+  font-variant-numeric: tabular-nums;
+}
+
+.amll-playlist-row-active .amll-playlist-index {
+  color: rgba(255, 255, 255, .82);
+}
+
+.amll-playlist-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.amll-playlist-name {
+  font-size: 13.5px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, .9);
+}
+
+.amll-playlist-row-active .amll-playlist-name {
+  color: #fff;
+  font-weight: 600;
+}
+
+.amll-playlist-artist {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, .42);
+}
+
+.amll-playlist-time {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, .34);
+  font-variant-numeric: tabular-nums;
+}
 `;
 
   // src/amll-loader.js
@@ -3160,6 +3326,21 @@
   };
   var REPEAT_MODE = { none: "off", one: "one", all: "all" };
   var CSS_ID = "amll-player-style";
+  function lineStartTime(line, bgLine, fallback) {
+    for (const node of [line, bgLine]) {
+      if (!node) continue;
+      let data = node;
+      if (typeof node.getLine === "function") {
+        try {
+          data = node.getLine();
+        } catch (error) {
+          data = null;
+        }
+      }
+      if (data && typeof data.startTime === "number") return data.startTime;
+    }
+    return typeof fallback === "number" ? fallback : void 0;
+  }
   function createUiBridge(options) {
     const {
       onDiagnostic,
@@ -3201,7 +3382,9 @@
       api.on("onRequestPrevSongAtom", () => onPrevious && onPrevious());
       api.on("onSeekPositionAtom", (position) => onSeek && onSeek(position));
       api.on("onLyricLineClickAtom", (event) => {
-        if (event && typeof event.time === "number" && onSeek) onSeek(event.time);
+        const time = lineStartTime(event && event.line, event && event.bgLine, event && event.time);
+        report3({ event: "lyric-click", index: event && event.lineIndex, time });
+        if (typeof time === "number" && onSeek) onSeek(time);
       });
       api.on("onToggleShuffleAtom", () => onToggleShuffle && onToggleShuffle());
       api.on("onCycleRepeatModeAtom", () => onCycleRepeat && onCycleRepeat());
@@ -3231,10 +3414,11 @@
         showBottomControlAtom: values.showControls !== "off",
         lyricFontWeightAtom: Number(values.weight) || 600,
         lyricLetterSpacingAtom: Number(values.spacing) || 0,
-        // AMLL's layout blends with `mix-blend-mode: plus-lighter`, so a bright
-        // background washes the artwork and the lyrics out. The library's css-bg
-        // renderer takes this property instead, and it has to be dark.
-        lyricBackgroundRendererAtom: { renderer: "css-bg" }
+        // The background is AMLL's own: its mesh renderer draws the flowing,
+        // cover-coloured layer the player shows behind the lyrics. The library
+        // falls back to its other renderers - and finally to a plain CSS
+        // background - when WebGL is unavailable.
+        lyricBackgroundRendererAtom: { renderer: "mesh" }
       };
       set(next);
     }
@@ -3288,8 +3472,288 @@
         const level = Number(volume);
         if (!isNaN(level)) set({ musicVolumeAtom: Math.min(1, Math.max(0, level)) });
       },
+      /** The page's queue button toggled; wire it to the panel. */
+      onPlaylistChange(handler) {
+        if (api && typeof api.onPlaylistChange === "function") api.onPlaylistChange(handler);
+      },
+      setPlaylistOpened(value) {
+        if (api && typeof api.setPlaylistOpened === "function") api.setPlaylistOpened(value);
+      },
       get ready() {
         return mounted;
+      }
+    };
+  }
+
+  // src/queue.js
+  var cachedStore = null;
+  function fiberRoots() {
+    const roots = [];
+    const nodes = document.querySelectorAll("body *");
+    for (let index = 0; index < nodes.length; index += 1) {
+      const node = nodes[index];
+      const key = Object.keys(node).filter((name) => /^__reactContainer/.test(name))[0];
+      if (key) roots.push(node[key]);
+    }
+    return roots;
+  }
+  function isStore(value) {
+    return Boolean(value) && typeof value.getState === "function" && typeof value.dispatch === "function";
+  }
+  function findStore() {
+    for (const root of fiberRoots()) {
+      const stack = [root];
+      let visited = 0;
+      while (stack.length && visited < 6e4) {
+        const fiber = stack.pop();
+        visited += 1;
+        const props = fiber && fiber.memoizedProps;
+        if (props) {
+          const candidate = props.value || props.store;
+          if (isStore(candidate)) return candidate;
+        }
+        if (fiber.child) stack.push(fiber.child);
+        if (fiber.sibling) stack.push(fiber.sibling);
+      }
+    }
+    return null;
+  }
+  function getStore() {
+    if (cachedStore) {
+      try {
+        cachedStore.getState();
+        return cachedStore;
+      } catch (error) {
+        cachedStore = null;
+      }
+    }
+    cachedStore = findStore();
+    return cachedStore;
+  }
+  function artistsOf(track) {
+    const list = track.artists || track.ar || [];
+    if (!Array.isArray(list)) return String(track.artist || "");
+    return list.map((artist) => artist && (artist.name || artist.nickname) || "").filter(Boolean).join(" / ");
+  }
+  function coverOf(track) {
+    const album = track.album || track.al || {};
+    return album.picUrl || album.blurPicUrl || track.picUrl || track.cover || "";
+  }
+  function normalize(entry) {
+    const track = entry && entry.track || entry || {};
+    return {
+      id: track.id,
+      name: track.name || "",
+      artist: artistsOf(track),
+      album: track.album && track.album.name || "",
+      duration: track.duration || track.dt || 0,
+      cover: coverOf(track),
+      entry
+    };
+  }
+  function getQueue() {
+    const store = getStore();
+    if (!store) return [];
+    let list;
+    try {
+      list = store.getState().playingList;
+    } catch (error) {
+      return [];
+    }
+    const entries = list && (list.curPlayingList || list.playingList);
+    if (!Array.isArray(entries)) return [];
+    return entries.map(normalize);
+  }
+  function getCurrentIndex(currentId) {
+    const store = getStore();
+    if (!store) return -1;
+    let state;
+    try {
+      state = store.getState();
+    } catch (error) {
+      return -1;
+    }
+    const id = currentId || state.playing && state.playing.curPlaying && state.playing.curPlaying.id;
+    if (!id) return -1;
+    const entries = state.playingList && state.playingList.curPlayingList || [];
+    return entries.findIndex((entry) => {
+      const track = entry && entry.track || entry || {};
+      return String(track.id) === String(id);
+    });
+  }
+  var lastError = null;
+  function playQueueItem(index) {
+    const store = getStore();
+    if (!store) return false;
+    let entries;
+    try {
+      entries = store.getState().playingList.curPlayingList;
+    } catch (error) {
+      return false;
+    }
+    const item = entries && entries[index];
+    if (!item) return false;
+    try {
+      store.dispatch({
+        type: "playing/playOneTrackInPlayingList",
+        payload: { item, flag: 0, switchType: "call", triggerScene: "playingList" }
+      });
+    } catch (error) {
+      lastError = String(error && error.message || error);
+      return false;
+    }
+    return true;
+  }
+  function subscribe(listener) {
+    const store = getStore();
+    if (!store) return () => {
+    };
+    try {
+      return store.subscribe(listener);
+    } catch (error) {
+      return () => {
+      };
+    }
+  }
+
+  // src/playlist.js
+  function formatDuration(ms) {
+    const total = Math.max(0, Math.round((ms || 0) / 1e3));
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return minutes + ":" + String(seconds).padStart(2, "0");
+  }
+  function createPlaylist(options) {
+    const { onDiagnostic, onClose } = options || {};
+    const root = document.createElement("div");
+    root.className = "amll-playlist";
+    root.id = "amll-playlist-panel";
+    const head = document.createElement("div");
+    head.className = "amll-playlist-head";
+    const heading = document.createElement("div");
+    heading.className = "amll-playlist-heading";
+    const title = document.createElement("span");
+    title.className = "amll-playlist-title";
+    title.textContent = "\u64AD\u653E\u5217\u8868";
+    const count = document.createElement("span");
+    count.className = "amll-playlist-count";
+    heading.appendChild(title);
+    heading.appendChild(count);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "amll-playlist-close";
+    close.setAttribute("aria-label", "\u5173\u95ED\u64AD\u653E\u5217\u8868");
+    close.textContent = "\xD7";
+    close.addEventListener("click", () => {
+      setOpen(false);
+      if (onClose) onClose();
+    });
+    head.appendChild(heading);
+    head.appendChild(close);
+    const body = document.createElement("div");
+    body.className = "amll-playlist-body";
+    root.appendChild(head);
+    root.appendChild(body);
+    let opened = false;
+    let rows = [];
+    let currentId = "";
+    let refreshTimer = 0;
+    let unsubscribe = null;
+    function report3(payload) {
+      if (typeof onDiagnostic === "function") onDiagnostic(payload);
+    }
+    function build(list) {
+      rows = list;
+      body.textContent = "";
+      count.textContent = list.length ? list.length + " \u9996" : "";
+      const current = getCurrentIndex(currentId || void 0);
+      list.forEach((item, index) => {
+        const row = document.createElement("div");
+        row.className = "amll-playlist-row";
+        if (current === index) row.classList.add("amll-playlist-row-active");
+        const indexCell = document.createElement("span");
+        indexCell.className = "amll-playlist-index";
+        indexCell.textContent = String(index + 1);
+        const text = document.createElement("div");
+        text.className = "amll-playlist-text";
+        const name = document.createElement("div");
+        name.className = "amll-playlist-name";
+        name.textContent = item.name;
+        const artist = document.createElement("div");
+        artist.className = "amll-playlist-artist";
+        artist.textContent = item.artist || item.album || "";
+        text.appendChild(name);
+        text.appendChild(artist);
+        const time = document.createElement("span");
+        time.className = "amll-playlist-time";
+        time.textContent = formatDuration(item.duration);
+        row.appendChild(indexCell);
+        row.appendChild(text);
+        row.appendChild(time);
+        row.addEventListener("click", () => {
+          const played = playQueueItem(index);
+          report3({ event: "playlist", step: "play", index, played, name: item.name });
+          if (played) {
+            setTimeout(refresh, 260);
+            setTimeout(refresh, 900);
+          }
+        });
+        body.appendChild(row);
+      });
+      const activeRow = body.querySelector(".amll-playlist-row-active");
+      if (activeRow && opened) activeRow.scrollIntoView({ block: "center" });
+    }
+    function refresh() {
+      refreshTimer = 0;
+      build(getQueue());
+    }
+    function schedule() {
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(refresh, 120);
+    }
+    function setOpen(next) {
+      const value = Boolean(next);
+      if (value === opened) return;
+      opened = value;
+      root.classList.toggle("amll-playlist-open", value);
+      if (value) {
+        refresh();
+        if (!unsubscribe) unsubscribe = subscribe(schedule);
+        void root.offsetWidth;
+        root.classList.add("amll-playlist-shown");
+        report3({ event: "playlist", step: "open", cls: root.className });
+        setTimeout(() => {
+          const style = window.getComputedStyle(root);
+          report3({
+            event: "playlist",
+            step: "style",
+            opacity: style.opacity,
+            transform: style.transform,
+            rows: body.children.length,
+            width: style.width
+          });
+        }, 400);
+      } else {
+        root.classList.remove("amll-playlist-shown");
+        if (unsubscribe) {
+          unsubscribe();
+          unsubscribe = null;
+        }
+      }
+    }
+    function setCurrent(songId) {
+      const next = String(songId || "");
+      if (next === currentId) return;
+      currentId = next;
+      if (opened) schedule();
+    }
+    return {
+      element: root,
+      setOpen,
+      setCurrent,
+      refresh,
+      get open() {
+        return opened;
       }
     };
   }
@@ -3312,6 +3776,7 @@
     let loadedSongId = "";
     let activeSongId = "";
     let loadToken = 0;
+    let playlist = null;
     let loadedLines = [];
     let pendingSettings = null;
     function el2(tag, className, parent) {
@@ -3326,20 +3791,24 @@
       root.setAttribute("aria-label", "AMLL \u6B4C\u8BCD");
       host = el2("div", "amll-ui", root);
       statusNode = el2("div", "amll-status", root);
-      const actions = el2("div", "amll-actions", root);
-      if (typeof onOpenSettings === "function") {
-        const gear = el2("button", "amll-icon amll-gear", actions);
-        gear.type = "button";
-        gear.title = "\u6B4C\u8BCD\u8BBE\u7F6E";
-        gear.setAttribute("aria-label", "\u6B4C\u8BCD\u8BBE\u7F6E");
-        gear.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 8h8.6M18.4 8H19M5 16h2.6M12.4 16H19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="8" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="16" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
-        gear.addEventListener("click", () => onOpenSettings());
-      }
-      const close = el2("button", "amll-icon amll-close", actions);
-      close.type = "button";
-      close.title = "\u5173\u95ED\uFF08Esc\uFF09";
-      close.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-      close.addEventListener("click", () => closeOverlay());
+      playlist = createPlaylist({
+        onDiagnostic,
+        onClose: () => {
+          if (ui && ui.ready) ui.setPlaylistOpened(false);
+        }
+      });
+      root.appendChild(playlist.element);
+      host.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (!playlist || !playlist.open) return;
+          const target = event.target;
+          if (target && target.closest && target.closest('[aria-label="\u64AD\u653E\u5217\u8868"]')) return;
+          playlist.setOpen(false);
+          if (ui && ui.ready) ui.setPlaylistOpened(false);
+        },
+        true
+      );
       document.body.appendChild(root);
     }
     function ensureUi() {
@@ -3368,6 +3837,9 @@
         ui.applySettings(pendingSettings || {});
         if (host) host.removeAttribute("data-empty");
         ui.set({ hideLyricViewAtom: false });
+        ui.onPlaylistChange((open2) => {
+          if (playlist) playlist.setOpen(open2);
+        });
         setTrack(bridge.song);
         if (loadedLines.length) ui.setLines(loadedLines);
         lastPlaying = null;
@@ -3421,6 +3893,7 @@
         }
       }
       ui.setSong(song);
+      if (playlist) playlist.setCurrent(song && song.id);
       if (!song && host) host.setAttribute("data-empty", "true");
       else if (host) host.removeAttribute("data-empty");
     }
@@ -3543,6 +4016,10 @@
     function closeOverlay() {
       if (!root) return;
       if (!root.classList.contains(OPEN_CLASS)) return;
+      if (playlist && playlist.open) {
+        playlist.setOpen(false);
+        if (ui && ui.ready) ui.setPlaylistOpened(false);
+      }
       root.classList.remove(SHOWN_CLASS);
       const node = root;
       closeTimer = setTimeout(() => node.classList.remove(OPEN_CLASS), 240);
@@ -4167,6 +4644,9 @@
   var RETRY_MS = 500;
   var RETRY_LIMIT = 120;
   var SONG_GETTERS = ["getCurrentSong", "getCurrentSongInfo", "getPlayingSong"];
+  function getPlayingList() {
+    return { data: getQueue() };
+  }
   function inflink() {
     const api = window.InfLinkApi;
     if (!api) return null;
@@ -4185,7 +4665,7 @@
     }
     return null;
   }
-  function normalize(raw) {
+  function normalize2(raw) {
     if (!raw) return null;
     const song = Object.assign({}, raw);
     song.id = raw.id || raw.ncmId || raw.trackId || null;
@@ -4197,7 +4677,7 @@
     return song;
   }
   function readSong() {
-    return normalize(readVia(SONG_GETTERS));
+    return normalize2(readVia(SONG_GETTERS));
   }
   function readStatus() {
     return readVia(["getPlaybackStatus", "getStatus"]);
@@ -4272,6 +4752,7 @@
       };
     }
     ncm2.getPlaybackStatus = readStatus;
+    ncm2.getPlayingList = getPlayingList;
     ncm2.__bnPlayerCompat = true;
     if (typeof ncm2.addEventListener !== "function" && inflink()) {
       ncm2.addEventListener = function addEventListener(type, listener) {
@@ -4347,6 +4828,7 @@
       whenViewportReady(() => {
         injectStyles();
         installNcmCompat();
+        setTimeout(probeNative, 6e3);
         report2({
           event: "ready",
           hasBetterncm: Boolean(window.betterncm),
@@ -4356,6 +4838,44 @@
         });
       });
     });
+    function probeNative() {
+      const page = document.querySelector("#amll-prebuilt-player");
+      if (!page) {
+        report2({ event: "native", step: "no-page" });
+        return;
+      }
+      const labels = [];
+      page.querySelectorAll('[aria-label], [role="switch"], [role="button"], button').forEach((node) => {
+        const rect = node.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) return;
+        labels.push({
+          label: node.getAttribute("aria-label") || (node.textContent || "").trim().slice(0, 8),
+          role: node.getAttribute("role") || node.tagName,
+          x: Math.round(rect.left + rect.width / 2),
+          y: Math.round(rect.top + rect.height / 2),
+          w: Math.round(rect.width)
+        });
+      });
+      const at = (x, y) => {
+        const node = document.elementFromPoint(x, y);
+        if (!node) return null;
+        const chain = [];
+        let cursor = node;
+        for (let depth = 0; depth < 4 && cursor; depth += 1) {
+          chain.push(cursor.tagName + "[" + (cursor.getAttribute("role") || "") + "|" + (cursor.getAttribute("aria-label") || "") + "]");
+          cursor = cursor.parentElement;
+        }
+        return chain;
+      };
+      report2({
+        event: "native",
+        step: "page-controls",
+        total: labels.length,
+        labels: labels.slice(-10),
+        right: at(1160, 709),
+        left: at(1096, 709)
+      });
+    }
     function watchKeyboard() {
       const onKeyDown = (event) => {
         if (event.key === "Escape" && settings.isOpen()) {

@@ -13,10 +13,17 @@
  * API produced are kept and other plugins keep working.
  */
 
+import { getQueue } from './queue.js';
+
 const RETRY_MS = 500;
 const RETRY_LIMIT = 120;
 
 const SONG_GETTERS = ['getCurrentSong', 'getCurrentSongInfo', 'getPlayingSong'];
+
+/** The queue in the envelope the old API used: `{ data: [...] }`. */
+function getPlayingList() {
+  return { data: getQueue() };
+}
 
 function inflink() {
   const api = window.InfLinkApi;
@@ -148,6 +155,9 @@ function patch() {
 
   // Useful to plugins that want the transport state next to the song.
   ncm.getPlaybackStatus = readStatus;
+  // The play queue lives in the client's store, not behind a native call; the
+  // reader in src/queue.js finds it. Same envelope as the other accessors.
+  ncm.getPlayingList = getPlayingList;
   ncm.__bnPlayerCompat = true;
 
   if (typeof ncm.addEventListener !== 'function' && inflink()) {

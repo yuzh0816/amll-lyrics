@@ -15,6 +15,7 @@
 import { loadAmll } from './amll-loader.js';
 import { fetchLyrics } from './lyrics.js';
 import { createUiBridge } from './ui.js';
+import { createPlaylist } from './playlist.js';
 
 const OPEN_CLASS = 'amll-open';
 const SHOWN_CLASS = 'amll-shown';
@@ -37,6 +38,7 @@ export function createOverlay(options) {
   // frame loop restarts the request every frame and no result is ever shown.
   let activeSongId = '';
   let loadToken = 0;
+  let playlist = null;
   let loadedLines = [];
   let pendingSettings = null;
 
@@ -55,31 +57,28 @@ export function createOverlay(options) {
     host = el('div', 'amll-ui', root);
     statusNode = el('div', 'amll-status', root);
 
-    const actions = el('div', 'amll-actions', root);
+    // The queue panel is the plugin's; the page owns the button that opens it.
+    playlist = createPlaylist({
+      onDiagnostic,
+      onClose: () => {
+        if (ui && ui.ready) ui.setPlaylistOpened(false);
+      }
+    });
+    root.appendChild(playlist.element);
 
-    if (typeof onOpenSettings === 'function') {
-      const gear = el('button', 'amll-icon amll-gear', actions);
-      gear.type = 'button';
-      gear.title = '歌词设置';
-      gear.setAttribute('aria-label', '歌词设置');
-      gear.innerHTML =
-        '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' +
-        '<path d="M5 8h8.6M18.4 8H19M5 16h2.6M12.4 16H19" fill="none" stroke="currentColor" ' +
-        'stroke-width="1.7" stroke-linecap="round"/>' +
-        '<circle cx="16" cy="8" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/>' +
-        '<circle cx="10" cy="16" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/>' +
-        '</svg>';
-      gear.addEventListener('click', () => onOpenSettings());
-    }
-
-    const close = el('button', 'amll-icon amll-close', actions);
-    close.type = 'button';
-    close.title = '关闭（Esc）';
-    close.innerHTML =
-      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' +
-      '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" ' +
-      'stroke-linecap="round"/></svg>';
-    close.addEventListener('click', () => closeOverlay());
+    // AMLL Player closes the queue when the page behind it is clicked; the queue
+    // button itself is left alone so it keeps toggling.
+    host.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!playlist || !playlist.open) return;
+        const target = event.target;
+        if (target && target.closest && target.closest('[aria-label="播放列表"]')) return;
+        playlist.setOpen(false);
+        if (ui && ui.ready) ui.setPlaylistOpened(false);
+      },
+      true
+    );
 
     document.body.appendChild(root);
   }
@@ -111,6 +110,9 @@ export function createOverlay(options) {
         ui.applySettings(pendingSettings || {});
         if (host) host.removeAttribute('data-empty');
         ui.set({ hideLyricViewAtom: false });
+        ui.onPlaylistChange((open) => {
+          if (playlist) playlist.setOpen(open);
+        });
         // The page mounts empty: everything the plugin knows has to be pushed
         // into it once the component tree exists.
         setTrack(bridge.song);
@@ -174,6 +176,7 @@ export function createOverlay(options) {
       }
     }
     ui.setSong(song);
+    if (playlist) playlist.setCurrent(song && song.id);
     if (!song && host) host.setAttribute('data-empty', 'true');
     else if (host) host.removeAttribute('data-empty');
   }
@@ -315,6 +318,10 @@ export function createOverlay(options) {
   function closeOverlay() {
     if (!root) return;
     if (!root.classList.contains(OPEN_CLASS)) return;
+    if (playlist && playlist.open) {
+      playlist.setOpen(false);
+      if (ui && ui.ready) ui.setPlaylistOpened(false);
+    }
     root.classList.remove(SHOWN_CLASS);
     const node = root;
     closeTimer = setTimeout(() => node.classList.remove(OPEN_CLASS), 240);

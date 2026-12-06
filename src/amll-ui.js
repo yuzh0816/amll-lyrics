@@ -53,18 +53,47 @@ for (const name of Object.keys(amll)) {
 
 let reactRoot = null;
 let host = null;
+// The library draws the queue button at the bottom right and reports the toggle
+// back here; the panel itself belongs to the plugin.
+let playlistOpened = false;
+let playlistListener = null;
+
+function render() {
+  if (!reactRoot) return;
+  reactRoot.render(
+    React.createElement(PrebuiltLyricPlayer, {
+      id: 'amll-prebuilt-player',
+      style: { width: '100%', height: '100%' },
+      playlistOpened,
+      playlistControls: 'amll-playlist-panel',
+      playlistButtonLabel: '播放列表',
+      onPlaylistOpenedChange(next) {
+        playlistOpened = Boolean(next);
+        if (playlistListener) playlistListener(playlistOpened);
+        render();
+      }
+    })
+  );
+}
 
 function mount(node) {
   if (reactRoot) return reactRoot;
   host = node;
   reactRoot = createRoot(node);
-  reactRoot.render(
-    React.createElement(PrebuiltLyricPlayer, {
-      id: 'amll-prebuilt-player',
-      style: { width: '100%', height: '100%' }
-    })
-  );
+  render();
   return reactRoot;
+}
+
+/** Drive the queue button's own state, e.g. when the panel closes itself. */
+function setPlaylistOpened(value) {
+  const next = Boolean(value);
+  if (next === playlistOpened) return;
+  playlistOpened = next;
+  render();
+}
+
+function onPlaylistChange(handler) {
+  playlistListener = handler;
 }
 
 /** Write any subset of the library's atoms: { musicNameAtom: '...' }. */
@@ -89,6 +118,8 @@ window.__AMLL_UI = {
   mount,
   set,
   on,
+  setPlaylistOpened,
+  onPlaylistChange,
   atoms: ATOMS,
   dispose() {
     if (reactRoot) {

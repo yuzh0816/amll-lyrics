@@ -357,3 +357,169 @@
 .amll-about-link:hover {
   text-decoration: underline;
 }
+
+/* ------------------------------------------------------------------------- *
+ * Play queue
+ *
+ * AMLL Player opens its queue as a sheet over the lyric page; this is the same
+ * sheet, fed from the client's own queue instead of the player's local store.
+ * ------------------------------------------------------------------------- */
+
+.amll-playlist {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  max-width: 44%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: rgba(20, 20, 22, .82);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  backdrop-filter: blur(26px) saturate(1.4);
+  border-left: 1px solid rgba(255, 255, 255, .07);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, .3);
+  color: #f4f4f4;
+  font-family: inherit;
+  opacity: 0;
+  transform: translateX(102%);
+  transition: transform .28s cubic-bezier(.22, .61, .36, 1), opacity .2s ease;
+  pointer-events: none;
+}
+
+.amll-playlist.amll-playlist-shown {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.amll-playlist-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 14px 12px 20px;
+}
+
+.amll-playlist-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.amll-playlist-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.amll-playlist-count {
+  font-size: 12px;
+  color: rgba(255, 255, 255, .42);
+}
+
+.amll-playlist-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .06);
+  color: rgba(255, 255, 255, .66);
+  font-size: 16px;
+  line-height: 24px;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.amll-playlist-close:hover {
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+}
+
+.amll-playlist-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 8px 18px;
+}
+
+.amll-playlist-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.amll-playlist-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .14);
+  border-radius: 4px;
+}
+
+.amll-playlist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color .14s ease;
+}
+
+.amll-playlist-row:hover {
+  background: rgba(255, 255, 255, .07);
+}
+
+.amll-playlist-row-active {
+  background: rgba(255, 255, 255, .1);
+}
+
+.amll-playlist-index {
+  flex: 0 0 20px;
+  text-align: right;
+  font-size: 12px;
+  color: rgba(255, 255, 255, .34);
+  font-variant-numeric: tabular-nums;
+}
+
+.amll-playlist-row-active .amll-playlist-index {
+  color: rgba(255, 255, 255, .82);
+}
+
+.amll-playlist-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.amll-playlist-name {
+  font-size: 13.5px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, .9);
+}
+
+.amll-playlist-row-active .amll-playlist-name {
+  color: #fff;
+  font-weight: 600;
+}
+
+.amll-playlist-artist {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, .42);
+}
+
+.amll-playlist-time {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, .34);
+  font-variant-numeric: tabular-nums;
+}

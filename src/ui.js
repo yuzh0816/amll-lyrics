@@ -19,6 +19,23 @@ const REPEAT_MODE = { none: 'off', one: 'one', all: 'all' };
 
 const CSS_ID = 'amll-player-style';
 
+/** The line's timestamp: the event hands over rendered lines, not raw data. */
+function lineStartTime(line, bgLine, fallback) {
+  for (const node of [line, bgLine]) {
+    if (!node) continue;
+    let data = node;
+    if (typeof node.getLine === 'function') {
+      try {
+        data = node.getLine();
+      } catch (error) {
+        data = null;
+      }
+    }
+    if (data && typeof data.startTime === 'number') return data.startTime;
+  }
+  return typeof fallback === 'number' ? fallback : undefined;
+}
+
 export function createUiBridge(options) {
   const {
     onDiagnostic,
@@ -69,10 +86,13 @@ export function createUiBridge(options) {
     api.on('onRequestNextSongAtom', () => onNext && onNext());
     api.on('onRequestPrevSongAtom', () => onPrevious && onPrevious());
     api.on('onSeekPositionAtom', (position) => onSeek && onSeek(position));
-    // The library hands the click back as a LyricLineMouseEvent carrying the
-    // clicked line's time, which is all a seek needs.
+    // The library hands the click back as a LyricLineMouseEvent. Its `line` is the
+    // rendered lyric line, which carries the parsed line data behind `getLine()`;
+    // that data is where the timestamp lives.
     api.on('onLyricLineClickAtom', (event) => {
-      if (event && typeof event.time === 'number' && onSeek) onSeek(event.time);
+      const time = lineStartTime(event && event.line, event && event.bgLine, event && event.time);
+      report({ event: 'lyric-click', index: event && event.lineIndex, time });
+      if (typeof time === 'number' && onSeek) onSeek(time);
     });
     api.on('onToggleShuffleAtom', () => onToggleShuffle && onToggleShuffle());
     api.on('onCycleRepeatModeAtom', () => onCycleRepeat && onCycleRepeat());
@@ -105,10 +125,11 @@ export function createUiBridge(options) {
       showBottomControlAtom: values.showControls !== 'off',
       lyricFontWeightAtom: Number(values.weight) || 600,
       lyricLetterSpacingAtom: Number(values.spacing) || 0,
-      // AMLL's layout blends with `mix-blend-mode: plus-lighter`, so a bright
-      // background washes the artwork and the lyrics out. The library's css-bg
-      // renderer takes this property instead, and it has to be dark.
-      lyricBackgroundRendererAtom: { renderer: 'css-bg' }
+      // The background is AMLL's own: its mesh renderer draws the flowing,
+      // cover-coloured layer the player shows behind the lyrics. The library
+      // falls back to its other renderers - and finally to a plain CSS
+      // background - when WebGL is unavailable.
+      lyricBackgroundRendererAtom: { renderer: 'mesh' }
     };
     set(next);
   }
@@ -165,6 +186,13 @@ export function createUiBridge(options) {
     setVolume(volume) {
       const level = Number(volume);
       if (!isNaN(level)) set({ musicVolumeAtom: Math.min(1, Math.max(0, level)) });
+    },
+    /** The page's queue button toggled; wire it to the panel. */
+    onPlaylistChange(handler) {
+      if (api && typeof api.onPlaylistChange === 'function') api.onPlaylistChange(handler);
+    },
+    setPlaylistOpened(value) {
+      if (api && typeof api.setPlaylistOpened === 'function') api.setPlaylistOpened(value);
     },
     get ready() {
       return mounted;

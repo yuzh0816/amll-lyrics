@@ -11,6 +11,7 @@ import { createOverlay } from './overlay.js';
 import { createPlayerBridge } from './player.js';
 import { createSettings } from './settings.js';
 import { installNcmCompat } from './ncm-compat.js';
+import { getQueue, getCurrentIndex, playQueueItem, getLastError } from './queue.js';
 
 // CEF 91 is missing Array.prototype.findLast, and the bundled lyric parser uses
 // it on every multi-timestamp line - without this, LRC lyrics fail to parse.
@@ -77,6 +78,7 @@ function boot() {
       // from the track info, not from chrome the plugin adds on top.
       injectStyles();
       installNcmCompat();
+      setTimeout(probeNative, 6000);
       report({
         event: 'ready',
         hasBetterncm: Boolean(window.betterncm),
@@ -86,6 +88,46 @@ function boot() {
       });
     });
   });
+
+  // Temporary: what is actually drawn at the bottom-right of the lyric page?
+  function probeNative() {
+    const page = document.querySelector('#amll-prebuilt-player');
+    if (!page) {
+      report({ event: 'native', step: 'no-page' });
+      return;
+    }
+    const labels = [];
+    page.querySelectorAll('[aria-label], [role="switch"], [role="button"], button').forEach((node) => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      labels.push({
+        label: node.getAttribute('aria-label') || (node.textContent || '').trim().slice(0, 8),
+        role: node.getAttribute('role') || node.tagName,
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(rect.top + rect.height / 2),
+        w: Math.round(rect.width)
+      });
+    });
+    const at = (x, y) => {
+      const node = document.elementFromPoint(x, y);
+      if (!node) return null;
+      const chain = [];
+      let cursor = node;
+      for (let depth = 0; depth < 4 && cursor; depth += 1) {
+        chain.push(cursor.tagName + '[' + (cursor.getAttribute('role') || '') + '|' + (cursor.getAttribute('aria-label') || '') + ']');
+        cursor = cursor.parentElement;
+      }
+      return chain;
+    };
+    report({
+      event: 'native',
+      step: 'page-controls',
+      total: labels.length,
+      labels: labels.slice(-10),
+      right: at(1160, 709),
+      left: at(1096, 709)
+    });
+  }
 
   function watchKeyboard() {
     const onKeyDown = (event) => {

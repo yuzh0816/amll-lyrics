@@ -11,8 +11,11 @@
 ## 功能
 
 - 复用 AMLL Player 的整页布局：封面、歌曲信息、`⋯` 菜单、进度条、随机／上一首／播放／下一首／循环、音量
+- 背景是 AMLL 自己的 `mesh` 渲染器（随封面流动的渐变），不是插件画的一张图
 - 逐字歌词（YRC）与逐行歌词（LRC），带 Apple Music 的模糊、缩放与逐字高亮
 - 翻译歌词、音译歌词
+- 点击歌词行跳转到该行（歌词页打开时）
+- 播放列表：右下角的队列按钮打开，行取自客户端自己的队列，点击任一行直接切歌
 - 点击播放栏上的歌名／专辑区域打开，覆盖整个窗口（含底部播放栏）
 - 封面上方的横线（AMLL 的 control thumb）关闭，`Esc` 也能关闭
 - `⋯` 打开设置页，所有选项实时写回 AMLL 的 atom 并持久化
@@ -33,6 +36,9 @@
 | --- | --- |
 | 点击播放栏歌名／专辑 | 打开歌词页 |
 | 封面上方横线 | 关闭歌词页（AMLL Player 同款） |
+| 点击歌词行 | 播放位置跳到该行 |
+| 右下角队列按钮 | 打开／关闭播放列表 |
+| 点击播放列表外的区域 | 关闭播放列表 |
 | `⋯` | 打开歌词设置 |
 | `Esc` | 关闭设置页／歌词页 |
 | `Ctrl/⌘ + Alt/Shift + L` | 备用快捷键（部分窗口状态下客户端会先吃掉组合键） |
@@ -58,6 +64,8 @@ src/overlay.js     歌词页外壳：整页容器、打开／关闭过渡、播�
 src/ui.js          AMLL 状态桥：把歌曲、歌词、播放位置与控件回调接到 AMLL
 src/amll-ui.js     AMLL 打包入口：React 19 + PrebuiltLyricPlayer
 src/settings.js    设置页
+src/queue.js       播放队列：从客户端的 store 取队列、订阅变化、切歌
+src/playlist.js    播放列表面板（AMLL 队列按钮打开）
 src/player.js      播放状态桥：当前歌曲、进度、播放／暂停
 src/lyrics.js      歌词接口：YRC/LRC 解析、翻译合并
 src/amll-loader.js 运行时加载 AMLL 包
@@ -80,10 +88,19 @@ vendor/            编译后的 AMLL 样式
 界面就是 AMLL 的组件树，插件只做三件事：提供数据、提供窗口、接住回调。
 
 - 基底字号固定成 16px：AMLL 全部用 `em` 定尺寸，客户端根样式是 12px，不写这一条整个页面会小四分之一。
-- 背景用 AMLL 自己的 `css-bg` 渲染器 + `cssBackgroundPropertyAtom`（封面 + 深色渐变），而不是默认的 `mesh`：页面布局带 `mix-blend-mode: plus-lighter`，浅色背景会把封面和歌词一起冲淡。
-- 打开／关闭是 200 ms 的透明度 + 轻微缩放过渡，不改变 AMLL 的任何动画。
+- 背景就是 AMLL 的默认 `mesh` 渲染器：`lyricBackgroundRendererAtom` 显式写成 `mesh`，由 AMLL 自己画随封面流动的渐变。CEF 91 的 WebGL 能跑这个渲染器；环境不支持时 AMLL 会自己回落到它的其他渲染器。
+- 打开／关闭是 200 ms 透明度 + 从下往上 300 ms 的位移动画（AMLL Player 的歌词页从播放栏升起），不改变 AMLL 的任何动画。
 
-除此之外没有加任何自己的按钮或图标：关闭用 AMLL 的 control thumb，设置入口用 AMLL 的 `⋯`。
+除此之外没有加任何自己的按钮或图标：关闭用 AMLL 的 control thumb，设置入口用 AMLL 的 `⋯`，播放列表用 AMLL 的队列按钮。
+
+### 播放列表从哪来
+
+3.x 客户端把队列放在它自己的 dva/redux store 里（`state.playingList.curPlayingList`），这个 store 建在模块闭包里，只交给了 react-redux 的 `<Provider>`，插件拿不到模块本身。`src/queue.js` 换了一条路：从根容器的 `__reactContainer$…` 往下走 fiber，找到持有 `getState`/`dispatch` 的 provider，直接把 store 取出来。
+
+- `getQueue()` 把 `curPlayingList` 归一化成 `{ id, name, artist, album, duration, cover, entry }`
+- `subscribe()` 直接挂在 `store.subscribe` 上，队列一变就刷新面板
+- `playQueueItem(index)` 派发客户端自己的 `playing/playOneTrackInPlayingList`，也就是客户端点列表项时走的那个 action，所以是真正的切歌，不是插件自己模拟的播放
+- `betterncm.ncm.getPlayingList()` 也接到了同一个数据源，返回 `{ data: [...] }`，给别的插件用
 
 ### 调试记录
 
@@ -91,6 +108,7 @@ vendor/            编译后的 AMLL 样式
 - 状态必须在 `mount()` 之后再推一次：首次打开时歌曲信息先于 React 树写入，atom 写入会落空，页面显示“未知歌曲”。
 - 切歌时要先把旧歌词清空，否则请求返回前新歌名下会挂着上一首的歌词。
 - `betterncm.fs` 偶尔在客户端刚启动时不应答，表现为诊断文件不生成、AMLL 包读不到、歌词页黑屏——重启客户端即可，不是插件逻辑问题。
+- 点歌词没有反应：这个版本的 `onLyricLineClickAtom` 给的是**渲染出来的歌词行对象**（`line` / `bgLine`），不是带 `time` 的事件；时间戳要从 `line.getLine().startTime` 取。AMLL 的播放器已经把可视位置跳过去了，插件只负责把同一个时间发给 InfLink 的 `seekTo`。
 
 ### 诊断
 

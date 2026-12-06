@@ -399,8 +399,8 @@
       exports.createRef = function() {
         return { current: null };
       };
-      exports.forwardRef = function(render) {
-        return { $$typeof: REACT_FORWARD_REF_TYPE, render };
+      exports.forwardRef = function(render2) {
+        return { $$typeof: REACT_FORWARD_REF_TYPE, render: render2 };
       };
       exports.isValidElement = isValidElement2;
       exports.lazy = function(ctor) {
@@ -21107,7 +21107,7 @@ function useAtomValueWithDelay<Value>(
       acc[key] = createRenderStep(flagRunNextFrame);
       return acc;
     }, {});
-    const { setup, read, resolveKeyframes, preUpdate, update, preRender, render, postRender } = steps;
+    const { setup, read, resolveKeyframes, preUpdate, update, preRender, render: render2, postRender } = steps;
     const processBatch = () => {
       const useManualTiming = MotionGlobalConfig.useManualTiming;
       const timestamp = useManualTiming ? state.timestamp : performance.now();
@@ -21123,7 +21123,7 @@ function useAtomValueWithDelay<Value>(
       preUpdate.process(state);
       update.process(state);
       preRender.process(state);
-      render.process(state);
+      render2.process(state);
       postRender.process(state);
       state.isProcessing = false;
       if (runNextFrame && allowKeepAlive) {
@@ -24076,25 +24076,25 @@ function useAtomValueWithDelay<Value>(
      * @param computed - A value already in this state (e.g. `transform`)
      * whose render should run whenever `value` changes.
      */
-    set(name, value, render, computed) {
+    set(name, value, render2, computed) {
       this.values.get(name)?.onRemove();
       if (computed) {
         for (const entry of this.values.values()) {
           if (entry.value === computed)
-            render = entry.render;
+            render2 = entry.render;
         }
       }
-      const onChange = () => render && this.schedule(render);
+      const onChange = () => render2 && this.schedule(render2);
       value.get() !== void 0 && onChange();
       const cancelOnChange = value.on("change", onChange);
       const onRemove = () => {
         cancelOnChange();
-        render && !computed && this.cancel(render);
+        render2 && !computed && this.cancel(render2);
         this.values.get(name)?.onRemove === onRemove && this.values.delete(name);
       };
       this.values.set(name, {
         value,
-        render: computed ? void 0 : render,
+        render: computed ? void 0 : render2,
         onRemove
       });
       return onRemove;
@@ -24117,19 +24117,19 @@ function useAtomValueWithDelay<Value>(
       this.transformKeys = this.transformValues = void 0;
       return values;
     }
-    schedule(render) {
+    schedule(render2) {
       const { pending, numPending } = this;
       for (let i2 = 0; i2 < numPending; i2++) {
-        if (pending[i2] === render)
+        if (pending[i2] === render2)
           return;
       }
       numPending || this.step(this.flush);
-      pending[this.numPending++] = render;
+      pending[this.numPending++] = render2;
     }
-    cancel(render) {
+    cancel(render2) {
       const { pending } = this;
       for (let i2 = 0; i2 < this.numPending; i2++) {
-        if (pending[i2] === render) {
+        if (pending[i2] === render2) {
           pending[i2] = pending[--this.numPending];
           return;
         }
@@ -24193,7 +24193,7 @@ function useAtomValueWithDelay<Value>(
   var originProps = /* @__PURE__ */ new Set(["originX", "originY", "originZ"]);
   var styleValue = (state, key) => getValueAsType(state.get(key)?.get(), numberValueTypes[key]);
   var addStyleValue = (element, state, key, value) => {
-    let render = void 0;
+    let render2 = void 0;
     let computed = void 0;
     if (transformProps.has(key)) {
       if (key !== "pathRotation") {
@@ -24224,15 +24224,15 @@ function useAtomValueWithDelay<Value>(
       }
       computed = state.get("transformOrigin");
     } else if (isCSSVar(key)) {
-      render = () => {
+      render2 = () => {
         element.style.setProperty(key, value.get());
       };
     } else {
-      render = () => {
+      render2 = () => {
         element.style[key] = getValueAsType(value.get(), numberValueTypes[key]);
       };
     }
-    return state.set(key, value, render, computed);
+    return state.set(key, value, render2, computed);
   };
   var isStyleSubject = (subject) => isHTMLElement(subject) || isSVGElement(subject);
   var readStyleValue = (element, key) => {
@@ -24416,7 +24416,7 @@ function useAtomValueWithDelay<Value>(
       name = camelToDash(name);
     }
     const type = numberValueTypes[key] || numberValueTypes[name];
-    const render = isProp ? () => {
+    const render2 = isProp ? () => {
       element[name] = getValueAsType(value.get(), numberValueTypes[key]);
     } : () => {
       const v2 = getValueAsType(value.get(), type);
@@ -24426,7 +24426,7 @@ function useAtomValueWithDelay<Value>(
         element.setAttribute(name, String(v2));
       }
     };
-    return state.set(key, value, render);
+    return state.set(key, value, render2);
   };
 
   // node_modules/motion-dom/dist/es/effects/svg/index.mjs
@@ -60692,7 +60692,7 @@ void main() {
       rest = $2[11];
       t1 = $2[12];
     }
-    const playlistOpened = t1 === void 0 ? false : t1;
+    const playlistOpened2 = t1 === void 0 ? false : t1;
     const [hideLyricView, setHideLyricView] = useAtom(hideLyricViewAtom);
     const musicCover = useAtomValue(musicCoverAtom);
     const musicCoverIsVideo = useAtomValue(musicCoverIsVideoAtom);
@@ -60889,7 +60889,7 @@ void main() {
       t20 = $2[55];
     }
     let t21;
-    if ($2[56] !== hideLyricView || $2[57] !== onPlaylistOpenedChange || $2[58] !== playlistButtonLabel || $2[59] !== playlistControls || $2[60] !== playlistOpened || $2[61] !== setHideLyricView || $2[62] !== showBottomControl) {
+    if ($2[56] !== hideLyricView || $2[57] !== onPlaylistOpenedChange || $2[58] !== playlistButtonLabel || $2[59] !== playlistControls || $2[60] !== playlistOpened2 || $2[61] !== setHideLyricView || $2[62] !== showBottomControl) {
       t21 = showBottomControl && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", {
         style: {
           display: "flex",
@@ -60904,11 +60904,11 @@ void main() {
           /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(PrebuiltToggleIconButton, { type: "airplay" }),
           /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(PrebuiltToggleIconButton, {
             type: "playlist",
-            checked: playlistOpened,
-            "aria-expanded": playlistOpened,
+            checked: playlistOpened2,
+            "aria-expanded": playlistOpened2,
             "aria-controls": playlistControls,
             "aria-label": playlistButtonLabel,
-            onClick: () => onPlaylistOpenedChange?.(!playlistOpened)
+            onClick: () => onPlaylistOpenedChange?.(!playlistOpened2)
           })
         ]
       });
@@ -60916,7 +60916,7 @@ void main() {
       $2[57] = onPlaylistOpenedChange;
       $2[58] = playlistButtonLabel;
       $2[59] = playlistControls;
-      $2[60] = playlistOpened;
+      $2[60] = playlistOpened2;
       $2[61] = setHideLyricView;
       $2[62] = showBottomControl;
       $2[63] = t21;
@@ -60979,15 +60979,15 @@ void main() {
       $2[74] = t29;
     } else t29 = $2[74];
     let t30;
-    if ($2[75] !== hideLyricView || $2[76] !== onPlaylistOpenedChange || $2[77] !== playlistButtonLabel || $2[78] !== playlistControls || $2[79] !== playlistOpened || $2[80] !== setHideLyricView || $2[81] !== showBottomControl) {
+    if ($2[75] !== hideLyricView || $2[76] !== onPlaylistOpenedChange || $2[77] !== playlistButtonLabel || $2[78] !== playlistControls || $2[79] !== playlistOpened2 || $2[80] !== setHideLyricView || $2[81] !== showBottomControl) {
       t30 = showBottomControl && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(PrebuiltToggleIconButton, {
           type: "playlist",
-          checked: playlistOpened,
-          "aria-expanded": playlistOpened,
+          checked: playlistOpened2,
+          "aria-expanded": playlistOpened2,
           "aria-controls": playlistControls,
           "aria-label": playlistButtonLabel,
-          onClick: () => onPlaylistOpenedChange?.(!playlistOpened)
+          onClick: () => onPlaylistOpenedChange?.(!playlistOpened2)
         }),
         /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(PrebuiltToggleIconButton, {
           type: "lyrics",
@@ -61001,7 +61001,7 @@ void main() {
       $2[76] = onPlaylistOpenedChange;
       $2[77] = playlistButtonLabel;
       $2[78] = playlistControls;
-      $2[79] = playlistOpened;
+      $2[79] = playlistOpened2;
       $2[80] = setHideLyricView;
       $2[81] = showBottomControl;
       $2[82] = t30;
@@ -61101,17 +61101,40 @@ void main() {
   }
   var reactRoot = null;
   var host = null;
+  var playlistOpened = false;
+  var playlistListener = null;
+  function render() {
+    if (!reactRoot) return;
+    reactRoot.render(
+      import_react36.default.createElement(PrebuiltLyricPlayer2, {
+        id: "amll-prebuilt-player",
+        style: { width: "100%", height: "100%" },
+        playlistOpened,
+        playlistControls: "amll-playlist-panel",
+        playlistButtonLabel: "\u64AD\u653E\u5217\u8868",
+        onPlaylistOpenedChange(next) {
+          playlistOpened = Boolean(next);
+          if (playlistListener) playlistListener(playlistOpened);
+          render();
+        }
+      })
+    );
+  }
   function mount(node) {
     if (reactRoot) return reactRoot;
     host = node;
     reactRoot = (0, import_client.createRoot)(node);
-    reactRoot.render(
-      import_react36.default.createElement(PrebuiltLyricPlayer2, {
-        id: "amll-prebuilt-player",
-        style: { width: "100%", height: "100%" }
-      })
-    );
+    render();
     return reactRoot;
+  }
+  function setPlaylistOpened(value) {
+    const next = Boolean(value);
+    if (next === playlistOpened) return;
+    playlistOpened = next;
+    render();
+  }
+  function onPlaylistChange(handler) {
+    playlistListener = handler;
   }
   function set(updates) {
     for (const name of Object.keys(updates)) {
@@ -61131,6 +61154,8 @@ void main() {
     mount,
     set,
     on,
+    setPlaylistOpened,
+    onPlaylistChange,
     atoms: ATOMS,
     dispose() {
       if (reactRoot) {
