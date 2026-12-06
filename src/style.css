@@ -1,5 +1,8 @@
 /* The lyric view. White-on-dark, blurred cover behind it, and the client's own
-   playbar left visible underneath (the layer stops 72px above the bottom). */
+   playbar left visible underneath (the layer stops 72px above the bottom).
+   Layout follows AMLL Player's vertical lyric layout: a small cover and the
+   track info float over the top-left of the lyrics, and the lyric block keeps
+   3em gutters with a fade at the very top. */
 
 .amll-entry {
   position: fixed;
@@ -41,11 +44,15 @@
   left: 0;
   right: 0;
   top: 0;
-  bottom: 72px;
+  bottom: 0;
   z-index: 2147483000;
-  display: none;
   overflow: hidden;
-  background: #0e0e12;
+  background: #111;
+  display: none;
+  opacity: 0;
+  transform: scale(.985);
+  transition: opacity .2s ease, transform .24s cubic-bezier(.22, .61, .36, 1);
+
   font-family: inherit;
   user-select: none;
 }
@@ -53,88 +60,40 @@
   display: block;
 }
 
-.amll-backdrop,
-.amll-flow {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.amll-backdrop {
-  filter: blur(64px) saturate(1.3) brightness(.9);
-  transform: scale(1.15);
-  opacity: .6;
-}
-.amll-flow {
-  opacity: .5;
+.amll-root.amll-open.amll-shown {
+  opacity: 1;
+  transform: none;
 }
 
-.amll-scrim {
+/* The page is AMLL Player's own component tree; this layer only frames it. */
+.amll-ui {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(24, 24, 32, .18), rgba(10, 10, 14, .86) 78%),
-    linear-gradient(180deg, rgba(10, 10, 14, .45) 0%, rgba(10, 10, 14, .1) 30%, rgba(10, 10, 14, .5) 100%);
-  pointer-events: none;
+  overflow: hidden;
 }
 
-.amll-header {
+.amll-actions {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  top: 12px;
+  right: 12px;
+  /* AMLL's page keeps invisible hit areas above its own chrome; these buttons
+     have to stay clickable through them. */
+  z-index: 100000;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 20px 24px;
-  pointer-events: none;
-}
-.amll-header > * {
-  pointer-events: auto;
+  gap: 6px;
 }
 
-.amll-cover {
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
-  object-fit: cover;
-  background: rgba(255, 255, 255, .08);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
-  flex: 0 0 auto;
+/* AMLL Player's drag handle and menu button belong to its own window chrome: the
+   handle has nothing to drag here, and the menu it opens is portalled to <body>,
+   which puts it behind this layer. The gear replaces it. */
+.amll-ui .-DaA0W_thumb,
+.amll-ui .SqBoeq_thumb,
+.amll-ui .GOs7HW_menuButton {
+  display: none !important;
 }
 
-.amll-meta {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.amll-title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 20px;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.amll-artist {
-  font-size: 12.5px;
-  line-height: 17px;
-  color: rgba(255, 255, 255, .62);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.amll-status {
-  font-size: 11px;
-  line-height: 15px;
-  color: rgba(255, 255, 255, .38);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.amll-close {
-  flex: 0 0 auto;
+.amll-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -143,32 +102,326 @@
   padding: 0;
   border: 0;
   border-radius: 15px;
-  background: rgba(255, 255, 255, .1);
+  background: rgba(0, 0, 0, .28);
   color: rgba(255, 255, 255, .82);
   cursor: pointer;
   transition: background-color .15s ease, color .15s ease;
 }
-.amll-close:hover {
-  background: rgba(255, 255, 255, .2);
+.amll-icon:hover {
+  background: rgba(0, 0, 0, .45);
   color: #fff;
 }
 
-.amll-player {
+.amll-status {
   position: absolute;
-  inset: 0;
-  /* AMLL lays its lines out against this box, so the indent and the headroom for
-     the header come from here rather than from the lyric component. */
-  padding: 7% 6% 4% 7%;
-  box-sizing: border-box;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  z-index: 4;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, .42);
+  text-align: center;
+  pointer-events: none;
 }
-.amll-player > * {
-  width: 100%;
+.amll-root.amll-open .amll-status:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Settings page
+ *
+ * Styled after the client's own settings (white page, hairlines, #ec4141) but
+ * laid out like AMLL Player's: a section list on the left, rows with the label
+ * and its description on the left and the control on the right.
+ * ------------------------------------------------------------------------- */
+
+.amll-settings {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483002;
+  background: #fff;
+  display: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .18s ease, transform .22s cubic-bezier(.22, .61, .36, 1);
+  color: #222;
+  font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
+    system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.amll-settings.amll-settings-open {
+  display: block;
+}
+
+.amll-settings.amll-settings-open.amll-settings-shown {
+  opacity: 1;
+  transform: none;
+}
+
+.amll-settings-page {
+  display: flex;
   height: 100%;
 }
 
-/* AMLL ships a Latin-first font stack, which turns CJK lyrics into boxes. */
-.amll-player,
-.amll-player * {
-  font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
-    system-ui, sans-serif !important;
+/* --- section list --- */
+
+.amll-settings-nav {
+  flex: 0 0 196px;
+  min-width: 0;
+  padding: 22px 12px;
+  background: #f7f7f8;
+  border-right: 1px solid #f0f0f0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.amll-nav-title {
+  padding: 0 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.amll-nav-item {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #5b5b5b;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.amll-nav-item:hover {
+  background: rgba(0, 0, 0, .04);
+  color: #222;
+}
+.amll-nav-item.is-on {
+  background: #fff;
+  color: #ec4141;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+/* --- content --- */
+
+.amll-settings-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.amll-settings-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 30px 12px;
+}
+
+.amll-settings-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+.amll-settings-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+}
+.amll-settings-close:hover {
+  background: #f2f2f2;
+  color: #333;
+}
+
+.amll-settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 30px 28px;
+}
+
+.amll-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 15px 0;
+  border-top: 1px solid #f2f2f2;
+}
+.amll-setting:first-child {
+  border-top: 0;
+}
+
+.amll-setting-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.amll-setting-label {
+  font-size: 13.5px;
+  color: #222;
+}
+
+.amll-setting-hint {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: #a3a3a3;
+}
+
+.amll-setting-control {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* --- controls --- */
+
+.amll-seg {
+  display: flex;
+  padding: 2px;
+  background: #f4f4f4;
+  border-radius: 8px;
+}
+
+.amll-seg-btn {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #666;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.amll-seg-btn:hover {
+  color: #333;
+}
+.amll-seg-btn.is-on {
+  background: #ec4141;
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(236, 65, 65, .32);
+}
+
+.amll-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #dcdcdc;
+  cursor: pointer;
+  transition: background-color .18s ease;
+}
+.amll-switch.is-on {
+  background: #ec4141;
+}
+.amll-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .22);
+  transition: transform .18s ease;
+}
+.amll-switch.is-on .amll-switch-knob {
+  transform: translateX(16px);
+}
+
+.amll-range {
+  width: 148px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.amll-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #ececec;
+}
+.amll-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 7px;
+  border: 1px solid #e3e3e3;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+}
+.amll-range-value {
+  min-width: 30px;
+  font-size: 12px;
+  color: #8c8c8c;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- about --- */
+
+.amll-about {
+  padding: 4px 0 8px;
+}
+
+.amll-about-name {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.amll-about-line {
+  padding: 5px 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: #6b6b6b;
+}
+
+.amll-about-line code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f4f4f4;
+  color: #444;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.amll-about-link {
+  color: #ec4141;
+  text-decoration: none;
+}
+.amll-about-link:hover {
+  text-decoration: underline;
 }

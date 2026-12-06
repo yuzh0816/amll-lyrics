@@ -9,6 +9,7 @@ import amllStyles from '@applemusic-like-lyrics/core/style.css';
 import styles from './style.css';
 import { createOverlay } from './overlay.js';
 import { createPlayerBridge } from './player.js';
+import { createSettings } from './settings.js';
 
 if (!window.__amllLyricsBooted) {
   window.__amllLyricsBooted = true;
@@ -21,9 +22,19 @@ function boot() {
   const overlay = createOverlay({
     bridge,
     onDiagnostic: report,
-    onClosed: () => syncEntry()
+    onClosed: () => syncEntry(),
+    onOpenSettings: () => settings.open()
   });
-  window.__amllLyrics = { bridge, overlay };
+  const settings = createSettings({
+    version: '0.3.0',
+    resolvePath: (fileName) => dataPath().then((base) => (base ? base.replace(/[\\/]+$/, '') + '/' + fileName : '')),
+    onApply: (values, reason) => {
+      overlay.applySettings(values);
+      report({ event: 'settings-apply', reason, values });
+    },
+    onDiagnostic: (payload) => report(payload)
+  });
+  window.__amllLyrics = { bridge, overlay, settings };
   window.__amllDiag = report;
   window.__amllWriteDiag = writeDiag;
 
@@ -32,9 +43,12 @@ function boot() {
     entryButton.classList.toggle('amll-entry-on', overlay.isOpen());
   }
 
+  watchErrors(report);
   whenBodyReady(() => {
     bridge.start();
     watchKeyboard();
+    watchPlaybar();
+    settings.load();
     whenViewportReady(() => {
       // The client replaces its own document content during startup, which drops
       // anything appended to documentElement before that.
@@ -45,7 +59,13 @@ function boot() {
         overlay.toggle();
         syncEntry();
       });
+      entryButton.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        settings.open();
+      });
       syncEntry();
+      temporaryDomProbe();
       report({
         event: 'ready',
         hasBetterncm: Boolean(window.betterncm),
@@ -63,6 +83,11 @@ function boot() {
 
   function watchKeyboard() {
     const onKeyDown = (event) => {
+      if (event.key === 'Escape' && settings.isOpen()) {
+        settings.close();
+        event.stopPropagation();
+        return;
+      }
       if (event.key === 'Escape' && overlay.isOpen()) {
         overlay.close();
         syncEntry();
@@ -105,6 +130,79 @@ function boot() {
     attachAll();
     setInterval(attachAll, 3000);
   }
+
+  /**
+   * The client opens its own full-screen player page when the playbar's song
+   * block is clicked, and this build exposes no hook to replace that. So the
+   * click is claimed in the capture phase and routed to the lyric view instead.
+   *
+   * The block is the left part of the bottom playbar band: it starts at the
+   * window edge and ends before the like/comment buttons at x?205. Matching on
+   * the element's own text keeps the buttons (siblings, further right) out.
+   */
+  function watchPlaybar() {
+    const onPointer = (event) => {
+      if (event.button !== 0 || event.defaultPrevented) return;
+      if (!isSongInfoClick(event)) return;
+      report({ event: 'playbar-click' });
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      injectStyles();
+      overlay.open();
+      syncEntry();
+    };
+    document.addEventListener('click', onPointer, true);
+  }
+
+  function isSongInfoClick(event) {
+    const height = window.innerHeight;
+    const width = window.innerWidth;
+    if (!(event.clientY >= height - 100)) return false;
+    const name = bridge.song && bridge.song.name ? bridge.song.name : '';
+    const limit = Math.min(220, Math.max(160, width * 0.18));
+    let node = event.target;
+    for (let depth = 0; node && node !== document.body && depth < 14; depth += 1) {
+      const rect = node.getBoundingClientRect();
+      if (rect.height >= 8 && rect.left < limit && rect.right <= limit + 120 && rect.bottom > height - 100) {
+        if (!name || String(node.textContent || '').indexOf(name) >= 0) return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+}
+
+function temporaryDomProbe() {
+  let dumped = false;
+  setInterval(function () {
+    if (dumped) return;
+    const host = document.querySelector('.amll-player');
+    if (!host) return;
+    const first = host.querySelector('*');
+    if (!first) return;
+    dumped = true;
+    const rows = [];
+    const walk = function (node, depth) {
+      if (rows.length > 44 || depth > 4) return;
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      rows.push([
+        depth,
+        node.tagName,
+        String(node.className || '').slice(0, 34),
+        [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)],
+        style.transform === 'none' ? '' : style.transform.slice(0, 26),
+        style.filter === 'none' ? '' : style.filter.slice(0, 26),
+        style.opacity,
+        String(node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 10)
+      ]);
+      const kids = node.children;
+      for (let i = 0; i < kids.length; i += 1) walk(kids[i], depth + 1);
+    };
+    walk(host, 0);
+    window.__amllDiag({ event: 'dom', nodes: rows.length, rows: rows });
+  }, 1200);
 }
 
 function injectStyles() {
@@ -116,6 +214,31 @@ function injectStyles() {
 }
 
 /** Wait for a body rather than for `load`: the script runs before either. */
+// Uncaught errors are otherwise invisible: the renderer console is not readable
+// from outside, so they go into the same diag file as everything else.
+function watchErrors(report) {
+  window.addEventListener('error', (event) => {
+    // ResizeObserver loops are a rendering detail, not a plugin fault, and they
+    // arrive often enough to push everything else out of the diag file.
+    if (String(event && event.message).indexOf('ResizeObserver') >= 0) return;
+    report({
+      event: 'error',
+      message: String((event && event.message) || ''),
+      source: String((event && event.filename) || '').slice(-40),
+      line: event && event.lineno,
+      stack: String((event && event.error && event.error.stack) || '').slice(0, 300)
+    });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event && event.reason;
+    const message = String((reason && reason.message) || reason || '').slice(0, 200);
+    // The client rejects plenty of its own internal promises; only our own
+    // failures are worth keeping.
+    if (!message || message === '[object Object]') return;
+    report({ event: 'rejection', message });
+  });
+}
+
 function whenBodyReady(callback) {
   if (document.body) {
     callback();

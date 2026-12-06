@@ -1,11 +1,11 @@
-// Loads the AMLL core bundle.
+// Loads the AMLL Player UI bundle.
 //
 // It is shipped next to the plugin and evaluated on demand, not bundled into
 // startup_script.js: evaluating that module graph while the document is still
 // being created kills the renderer (see tools/README.md), while the same code
 // read as text and evaluated once the client is up mounts without a problem.
 
-const BUNDLE_NAME = 'amll-core.bundle.js';
+const BUNDLE_NAME = 'amll-ui.bundle.js';
 
 function report(step, path, tookMs, length, error) {
   if (typeof window.__amllDiag === 'function') {
@@ -80,9 +80,9 @@ async function readSource() {
   throw new Error('AMLL bundle not found (' + failures.slice(0, 3).join('; ') + ')');
 }
 
-/** @returns {Promise<{ LyricPlayer: Function, css: string }>} */
+/** @returns {Promise<{ mount: Function, set: Function, css: string[] }>} */
 export function loadAmll() {
-  if (window.__AMLL && window.__AMLL.LyricPlayer) return Promise.resolve(window.__AMLL);
+  if (window.__AMLL_UI && window.__AMLL_UI.mount) return Promise.resolve(window.__AMLL_UI);
   if (pending) return pending;
   pending = readSource()
     .then((source) => {
@@ -91,8 +91,10 @@ export function loadAmll() {
       // eslint-disable-next-line no-new-func
       new Function(source)();
       report('evaluated', '', Date.now() - startedAt, source.length);
-      if (!window.__AMLL || !window.__AMLL.LyricPlayer) throw new Error('bundle did not expose LyricPlayer');
-      return window.__AMLL;
+      if (!window.__AMLL_UI || !window.__AMLL_UI.mount) {
+        throw new Error('bundle did not expose the AMLL Player UI');
+      }
+      return window.__AMLL_UI;
     })
     .catch((error) => {
       pending = null;

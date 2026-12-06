@@ -12,6 +12,9 @@
 import { build } from 'esbuild';
 import { statSync } from 'node:fs';
 
+// AMLL's stylesheets need compiling down before they are bundled as text.
+await import('./scripts/flatten-css.mjs');
+
 const common = {
   bundle: true,
   format: 'iife',
@@ -24,8 +27,9 @@ const common = {
 };
 
 await build({ ...common, entryPoints: ['src/main.js'], outfile: 'dist/startup_script.js' });
-await build({ ...common, entryPoints: ['src/amll-lib.js'], outfile: 'dist/amll-core.bundle.js' });
+// AMLL Player's lyric page (react-full + React + core + lyric), evaluated at runtime.
+await build({ ...common, entryPoints: ['src/amll-ui.js'], outfile: 'dist/amll-ui.bundle.js' });
 
-for (const file of ['dist/startup_script.js', 'dist/amll-core.bundle.js']) {
+for (const file of ['dist/startup_script.js', 'dist/amll-ui.bundle.js']) {
   console.log(`${file} (${(statSync(file).size / 1024).toFixed(0)} KiB)`);
 }

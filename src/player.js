@@ -100,6 +100,21 @@ function songFromTitle() {
   };
 }
 
+// InfLink reports the transport state in whichever shape the client exposes it:
+// a boolean, a number, an object, or a word. Anything that is not clearly paused
+// counts as playing, so a karaoke line cannot get stuck on a stale value.
+function parsePlaying(raw) {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw === 1;
+  if (raw && typeof raw === 'object') {
+    return parsePlaying(raw.playing ?? raw.isPlaying ?? raw.playingState ?? raw.status ?? raw.state);
+  }
+  const text = String(raw || '').trim().toLowerCase();
+  if (!text) return false;
+  if (/pause|paused|stop|stopped|idle|none|false|^0$/.test(text)) return false;
+  return /play|playing|resum|true|^1$/.test(text);
+}
+
 function readInfLink(api) {
   let rawSong = null;
   let timeline = null;
@@ -115,7 +130,8 @@ function readInfLink(api) {
     timeline = null;
   }
   try {
-    status = String(api.getPlaybackStatus() || '');
+    const raw = typeof api.getPlaybackStatus === 'function' ? api.getPlaybackStatus() : api.playing;
+    status = raw;
   } catch (error) {
     status = '';
   }
@@ -128,7 +144,8 @@ function readInfLink(api) {
   return {
     song,
     positionMs: position,
-    playing: /play/i.test(status),
+    playing: parsePlaying(status),
+    statusText: String(status),
     durationMs: duration || song.durationMs
   };
 }
@@ -168,6 +185,8 @@ export function createPlayerBridge() {
   let infLink = null;
   let stopWatching = () => {};
 
+  let statusText = '';
+
   function apply(state) {
     if (!state || !state.song) {
       if (song) {
@@ -178,6 +197,7 @@ export function createPlayerBridge() {
     }
     const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
     song = state.song;
+    statusText = state.statusText || '';
     sample = { positionMs: state.positionMs, playing: state.playing, durationMs: state.durationMs };
     sampledAt = performance.now();
     if (changed) song.changedAt = performance.now();
@@ -217,6 +237,9 @@ export function createPlayerBridge() {
   }
 
   return {
+    get statusText() {
+      return statusText;
+    },
     start() {
       sampleNow();
       stopWatching = createInfLinkWatcher((api) => {

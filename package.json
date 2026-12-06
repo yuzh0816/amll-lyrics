@@ -9,15 +9,22 @@
   "dependencies": {
     "@applemusic-like-lyrics/core": "^0.7.2",
     "@applemusic-like-lyrics/lyric": "^1.1.0",
+    "@applemusic-like-lyrics/react-full": "^0.6.0",
     "@pixi/app": "^7.4.3",
     "@pixi/core": "^7.4.3",
     "@pixi/display": "^7.4.3",
     "@pixi/filter-blur": "^7.4.3",
     "@pixi/filter-bulge-pinch": "^5.1.1",
     "@pixi/filter-color-matrix": "^7.4.3",
-    "@pixi/sprite": "^7.4.3"
+    "@pixi/sprite": "^7.4.3",
+    "jotai": "^2.20.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "postcss": "^8.5.34",
+    "postcss-media-minmax": "^5.0.0",
+    "postcss-nesting": "^14.0.3"
   }
 }

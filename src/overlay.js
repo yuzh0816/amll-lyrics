@@ -1,39 +1,44 @@
-// The lyric view: an AMLL lyric player filling the content area, with the
-// client's own playbar left untouched at the bottom.
+// The lyric page.
 //
-// Two deliberate choices:
-//   * the layer stops 72px above the bottom - the height of the client's playbar -
-//     so the native transport stays visible and usable and the view needs no
-//     transport controls of its own;
-//   * the AMLL bundle is evaluated on demand (see amll-loader.js) and the view is
-//     usable before it arrives - the header and the "loading" state belong to the
-//     plugin, so a slow or failed bundle never blanks the window.
+// The page itself is AMLL Player's own lyric view: the bundle from src/amll-ui.js
+// mounts `PrebuiltLyricPlayer`, which renders the cover, the track info, the
+// transport, the progress bar and the lyric player exactly as AMLL Player does.
+// The plugin around it only supplies state and a way out:
+//   * a close button, because the view lives inside the client rather than in its
+//     own window;
+//   * the lyric fetch, since the client is the one that knows the song;
+//   * a frame loop that pushes playback position and play state into the page.
+//
+// The layer stops 72px above the bottom so the client's own playbar stays visible
+// and usable underneath.
 
 import { loadAmll } from './amll-loader.js';
 import { fetchLyrics } from './lyrics.js';
+import { createUiBridge } from './ui.js';
 
 const OPEN_CLASS = 'amll-open';
+const SHOWN_CLASS = 'amll-shown';
 
 export function createOverlay(options) {
-  const { bridge, onDiagnostic } = options;
+  const { bridge, onDiagnostic, onOpenSettings } = options;
 
   let root = null;
-  let playerHost = null;
-  let backdrop = null;
-  let coverImage = null;
-  let titleNode = null;
-  let artistNode = null;
+  let host = null;
   let statusNode = null;
-  let lyricPlayer = null;
-  let coreStylesInjected = false;
+  let ui = null;
   let frame = 0;
   let lastFrameAt = 0;
+  let lastPositionSent = -1;
+  let closeTimer = 0;
+  let lastPlaying = null;
   let playing = false;
   let loadedSongId = '';
   // The id currently loading, or the one that already failed: without this the
   // frame loop restarts the request every frame and no result is ever shown.
   let activeSongId = '';
   let loadToken = 0;
+  let loadedLines = [];
+  let pendingSettings = null;
 
   function el(tag, className, parent) {
     const node = document.createElement(tag);
@@ -47,60 +52,70 @@ export function createOverlay(options) {
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'AMLL 歌词');
 
-    backdrop = el('img', 'amll-backdrop', root);
-    backdrop.alt = '';
-    el('div', 'amll-scrim', root);
+    host = el('div', 'amll-ui', root);
+    statusNode = el('div', 'amll-status', root);
 
-    const header = el('div', 'amll-header', root);
-    coverImage = el('img', 'amll-cover', header);
-    coverImage.alt = '';
-    const meta = el('div', 'amll-meta', header);
-    titleNode = el('div', 'amll-title', meta);
-    artistNode = el('div', 'amll-artist', meta);
-    statusNode = el('div', 'amll-status', meta);
+    const actions = el('div', 'amll-actions', root);
 
-    const close = el('button', 'amll-close', header);
+    if (typeof onOpenSettings === 'function') {
+      const gear = el('button', 'amll-icon amll-gear', actions);
+      gear.type = 'button';
+      gear.title = '歌词设置';
+      gear.setAttribute('aria-label', '歌词设置');
+      gear.innerHTML =
+        '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' +
+        '<path d="M5 8h8.6M18.4 8H19M5 16h2.6M12.4 16H19" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.7" stroke-linecap="round"/>' +
+        '<circle cx="16" cy="8" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/>' +
+        '<circle cx="10" cy="16" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/>' +
+        '</svg>';
+      gear.addEventListener('click', () => onOpenSettings());
+    }
+
+    const close = el('button', 'amll-icon amll-close', actions);
     close.type = 'button';
     close.title = '关闭（Esc）';
-    close.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+    close.innerHTML =
+      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' +
       '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" ' +
       'stroke-linecap="round"/></svg>';
     close.addEventListener('click', () => closeOverlay());
 
-    playerHost = el('div', 'amll-player', root);
     document.body.appendChild(root);
-    statusNode.textContent = '歌词组件加载中…';
   }
 
-  function injectCoreStyles(css) {
-    if (coreStylesInjected || !css) return;
-    coreStylesInjected = true;
-    const style = document.createElement('style');
-    style.id = 'amll-core-style';
-    style.textContent = css;
-    (document.head || document.documentElement).appendChild(style);
-  }
-
-  /** Mount the AMLL player once; the view stays usable if this fails. */
-  function ensurePlayer() {
-    if (lyricPlayer) return Promise.resolve(lyricPlayer);
+  function ensureUi() {
+    if (ui && ui.ready) return Promise.resolve(ui);
     if (!root) build();
+    if (!ui) {
+      ui = createUiBridge({
+        onDiagnostic,
+        onPlay: () => callInfLink('playOrPause'),
+        onNext: () => callInfLink('next'),
+        onPrevious: () => callInfLink('previous'),
+        onSeek: (position) => {
+          callInfLink('seekTo', position);
+          bridge.resample();
+        }
+      });
+    }
     return loadAmll()
-      .then((core) => {
-        if (lyricPlayer) return lyricPlayer;
-        injectCoreStyles(core.css);
-        const player = new core.LyricPlayer();
-        player.setEnableBlur(true);
-        player.setAlignPosition(0.5);
-        if (typeof player.setAlignAnchor === 'function') player.setAlignAnchor('center');
-        player.setWordFadeWidth(0.5);
-        playerHost.appendChild(player.getElement());
-        lyricPlayer = player;
-        if (onDiagnostic) onDiagnostic({ event: 'player-mounted' });
-        return player;
+      .then((bundle) => {
+        ui.mount(host, bundle);
+        ui.applySettings(pendingSettings || {});
+        if (host) host.removeAttribute('data-empty');
+        ui.set({ hideLyricViewAtom: false });
+        // The page mounts empty: everything the plugin knows has to be pushed
+        // into it once the component tree exists.
+        setTrack(bridge.song);
+        if (loadedLines.length) ui.setLines(loadedLines);
+        lastPlaying = null;
+        lastPositionSent = -1;
+        pushPlaybackState();
+        return ui;
       })
       .catch((error) => {
-        statusNode.textContent = '歌词组件加载失败';
+        if (statusNode) statusNode.textContent = '歌词组件加载失败';
         if (onDiagnostic) {
           onDiagnostic({ event: 'bundle-failed', error: String((error && error.message) || error) });
         }
@@ -108,51 +123,77 @@ export function createOverlay(options) {
       });
   }
 
-  function setTrack(song) {
-    if (!song) {
-      titleNode.textContent = '没有正在播放的歌曲';
-      artistNode.textContent = '播放一首歌，歌词会出现在这里';
-      coverImage.style.visibility = 'hidden';
-      backdrop.style.visibility = 'hidden';
-      if (lyricPlayer) lyricPlayer.setLyricLines([]);
-      loadedSongId = '';
+  // Transport buttons call into InfLink when it exposes the action; if it does
+  // not, the click is a no-op instead of an exception.
+  function callInfLink(method, argument) {
+    const api = window.InfLinkApi;
+    if (!api || typeof api[method] !== 'function') {
+      if (onDiagnostic) onDiagnostic({ event: 'inflink', step: 'missing', method });
       return;
     }
-    titleNode.textContent = song.name;
-    artistNode.textContent = song.artists || song.album || '';
-    const cover = song.cover ? song.cover.replace(/^http:/, 'https:') : '';
-    coverImage.style.visibility = cover ? 'visible' : 'hidden';
-    backdrop.style.visibility = cover ? 'visible' : 'hidden';
-    if (cover) {
-      if (coverImage.getAttribute('src') !== cover) coverImage.src = cover;
-      if (backdrop.getAttribute('src') !== cover) backdrop.src = cover;
+    try {
+      api[method](argument);
+    } catch (error) {
+      if (onDiagnostic) {
+        onDiagnostic({ event: 'inflink', step: 'failed', method, error: String(error && error.message) });
+      }
     }
+  }
+
+  // InfLink does not always carry the artwork, but the client's playbar always
+  // shows it - so the cover is borrowed from there when the song object is bare.
+  function coverFromDom() {
+    const images = document.querySelectorAll('img');
+    for (const image of images) {
+      const src = image.currentSrc || image.src || '';
+      if (!src || src.indexOf('data:') === 0) continue;
+      if (!/music\.126\.net|126\.net/.test(src)) continue;
+      const rect = image.getBoundingClientRect();
+      if (rect.width < 20 || rect.height < 20) continue;
+      return src;
+    }
+    return '';
+  }
+
+  function setTrack(song) {
+    if (!ui) return;
+    if (song && !song.cover) {
+      const cover = coverFromDom();
+      if (cover) {
+        song = { ...song, cover };
+        if (onDiagnostic) onDiagnostic({ event: 'cover', step: 'from-dom', value: cover.slice(0, 60) });
+      } else if (onDiagnostic) {
+        onDiagnostic({ event: 'cover', step: 'missing', name: song.name });
+      }
+    }
+    ui.setSong(song);
+    if (!song && host) host.setAttribute('data-empty', 'true');
+    else if (host) host.removeAttribute('data-empty');
   }
 
   function loadLyrics(song) {
     if (!song || !song.id) {
       activeSongId = '';
       loadedSongId = '';
+      loadedLines = [];
       setTrack(null);
-      statusNode.textContent = '';
-      if (lyricPlayer) lyricPlayer.setLyricLines([]);
+      if (statusNode) statusNode.textContent = '';
+      if (ui) ui.setLines([]);
       return;
     }
     activeSongId = song.id;
     const token = ++loadToken;
     setTrack(song);
-    statusNode.textContent = '歌词加载中…';
+    if (statusNode) statusNode.textContent = '';
     const attempts = [];
 
-    ensurePlayer()
+    ensureUi()
       .then(() => fetchLyrics(song.id, (label, outcome) => attempts.push(label + ': ' + outcome)))
       .then((result) => {
         if (token !== loadToken) return;
         loadedSongId = song.id;
-        if (lyricPlayer) lyricPlayer.setLyricLines(result.lines, Math.round(bridge.positionMs));
-        statusNode.textContent = result.lines.length
-          ? (result.source === 'yrc' ? '逐词歌词' : '滚动歌词') + (result.hasTranslation ? ' · 含翻译' : '')
-          : '这首歌没有歌词';
+        loadedLines = result.lines;
+        if (ui) ui.setLines(result.lines);
         if (onDiagnostic) {
           onDiagnostic({
             song: song.id,
@@ -166,16 +207,31 @@ export function createOverlay(options) {
       })
       .catch((error) => {
         if (token !== loadToken) return;
-        statusNode.textContent = '歌词获取失败';
+        if (statusNode) statusNode.textContent = '歌词获取失败';
         if (onDiagnostic) {
           onDiagnostic({ song: song.id, error: String((error && error.message) || error), attempts });
         }
       });
   }
 
+  function pushPlaybackState() {
+    if (!ui || !ui.ready) return;
+    const position = Math.round(bridge.positionMs);
+    const isPlaying = bridge.playing;
+    // Only the changes that the page cannot infer from the position are written
+    // every frame; the position itself moves by about a millisecond each time.
+    if (isPlaying !== lastPlaying) {
+      lastPlaying = isPlaying;
+      ui.setPlaying(isPlaying);
+    }
+    if (position !== lastPositionSent) {
+      lastPositionSent = position;
+      ui.setPosition(position);
+    }
+  }
+
   function tick(now) {
     if (!root || !root.classList.contains(OPEN_CLASS)) return;
-    const delta = lastFrameAt ? now - lastFrameAt : 0;
     lastFrameAt = now;
 
     const current = bridge.song;
@@ -185,38 +241,37 @@ export function createOverlay(options) {
       loadLyrics(null);
     }
 
-    if (lyricPlayer) {
-      if (bridge.playing !== playing) {
-        playing = bridge.playing;
-        if (playing) lyricPlayer.resume();
-        else lyricPlayer.pause();
-      }
-      lyricPlayer.setCurrentTime(Math.round(bridge.positionMs));
-      lyricPlayer.update(delta);
-    }
+    pushPlaybackState();
     frame = requestAnimationFrame(tick);
   }
 
   function open() {
     if (!root) build();
+    clearTimeout(closeTimer);
     if (root.classList.contains(OPEN_CLASS)) return;
 
     root.classList.add(OPEN_CLASS);
+    // The fade needs one painted frame at the start value before the final
+    // class lands, otherwise the browser skips the transition entirely.
+    requestAnimationFrame(() => root.classList.add(SHOWN_CLASS));
     bridge.resample();
     lastFrameAt = 0;
+    lastPositionSent = -1;
+    lastPlaying = null;
     playing = bridge.playing;
+    if (statusNode) statusNode.textContent = '歌词组件加载中…';
     if (onDiagnostic) {
-      // What the bridge believes at open time: the quickest way to tell a broken
-      // playback source from a broken lyric fetch.
       onDiagnostic({
         event: 'open',
         song: bridge.song ? bridge.song.id : null,
         name: bridge.song ? bridge.song.name : null,
         artist: bridge.song ? bridge.song.artists : null,
         positionMs: Math.round(bridge.positionMs),
-        playing: bridge.playing
+        playing: bridge.playing,
+        status: String(bridge.statusText || '')
       });
     }
+    if (ui && ui.ready) ui.set({ hideLyricViewAtom: false });
     loadLyrics(bridge.song);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(tick);
@@ -224,7 +279,10 @@ export function createOverlay(options) {
 
   function closeOverlay() {
     if (!root) return;
-    root.classList.remove(OPEN_CLASS);
+    if (!root.classList.contains(OPEN_CLASS)) return;
+    root.classList.remove(SHOWN_CLASS);
+    const node = root;
+    closeTimer = setTimeout(() => node.classList.remove(OPEN_CLASS), 240);
     cancelAnimationFrame(frame);
     frame = 0;
     lastFrameAt = 0;
@@ -233,7 +291,7 @@ export function createOverlay(options) {
   }
 
   function toggle() {
-    if (root && root.classList.contains(OPEN_CLASS)) closeOverlay();
+    if (root && root.classList.contains(OPEN_CLASS) && root.classList.contains(SHOWN_CLASS)) closeOverlay();
     else open();
   }
 
@@ -241,9 +299,22 @@ export function createOverlay(options) {
     open,
     close: closeOverlay,
     toggle,
-    ensurePlayer,
+    ensurePlayer: ensureUi,
+    applySettings(values) {
+      pendingSettings = values;
+      if (ui && ui.ready) ui.applySettings(values);
+    },
     isOpen() {
       return Boolean(root && root.classList.contains(OPEN_CLASS));
+    },
+    /** Position/state push for the first frame after a settings change. */
+    refresh() {
+      lastPositionSent = -1;
+      lastPlaying = null;
+      pushPlaybackState();
+    },
+    get lines() {
+      return loadedLines;
     }
   };
 }
