@@ -10,6 +10,8 @@
 
 ![设置页](docs/settings.png)
 
+![背景设置](docs/settings-background.png)
+
 ## 功能
 
 - 复用 AMLL Player 的整页布局：封面、歌曲信息、`⋯` 菜单、进度条、随机／上一首／播放／下一首／循环、音量
@@ -90,7 +92,9 @@ vendor/            编译后的 AMLL 样式
 界面就是 AMLL 的组件树，插件只做三件事：提供数据、提供窗口、接住回调。
 
 - 基底字号固定成 16px：AMLL 全部用 `em` 定尺寸，客户端根样式是 12px，不写这一条整个页面会小四分之一。
-- 背景就是 AMLL 的默认 `mesh` 渲染器：`lyricBackgroundRendererAtom` 显式写成 `mesh`，由 AMLL 自己画随封面流动的渐变。CEF 91 的 WebGL 能跑这个渲染器；环境不支持时 AMLL 会自己回落到它的其他渲染器。
+- 背景是 AMLL 自己的渲染器，默认 `titanium`（设置页里可在钛合金／流光渐变／封面流动／封面孤立／纯色封面之间切换）。默认不用 AMLL 的 `mesh`：页面布局带 `mix-blend-mode: plus-lighter`，浅色封面下流光渐变会把白字冲得几乎看不见；`titanium` 有 `setHasLyric` 收敛（有歌词时自己压暗），所以文字始终清楚。
+- 背景渲染按 30 fps、0.5 倍分辨率跑（`lyricBackgroundFPSAtom` / `lyricBackgroundRenderScaleAtom`）：它是全屏片元着色器，AMLL 默认的 60 fps + 1 倍在客户端里要吃掉大半个核。
+- 关闭歌词页 240 ms 后把 AMLL 的组件树整个卸载：只 `display: none` 的话页面还在继续跑 rAF，实测渲染进程会一直占用约 60% 的单核，卸载后回到 12% 左右。重新打开要在动画里重建，读取+求值约 110 ms。
 - 打开／关闭是 200 ms 透明度 + 从下往上 300 ms 的位移动画（AMLL Player 的歌词页从播放栏升起），不改变 AMLL 的任何动画。
 
 除此之外没有加任何自己的按钮或图标：关闭用 AMLL 的 control thumb，设置入口用 AMLL 的 `⋯`，播放列表用 AMLL 的队列按钮。

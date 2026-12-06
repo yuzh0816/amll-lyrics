@@ -78,7 +78,6 @@ function boot() {
       // from the track info, not from chrome the plugin adds on top.
       injectStyles();
       installNcmCompat();
-      setTimeout(probeNative, 6000);
       report({
         event: 'ready',
         hasBetterncm: Boolean(window.betterncm),
@@ -88,46 +87,6 @@ function boot() {
       });
     });
   });
-
-  // Temporary: what is actually drawn at the bottom-right of the lyric page?
-  function probeNative() {
-    const page = document.querySelector('#amll-prebuilt-player');
-    if (!page) {
-      report({ event: 'native', step: 'no-page' });
-      return;
-    }
-    const labels = [];
-    page.querySelectorAll('[aria-label], [role="switch"], [role="button"], button').forEach((node) => {
-      const rect = node.getBoundingClientRect();
-      if (rect.width < 2 || rect.height < 2) return;
-      labels.push({
-        label: node.getAttribute('aria-label') || (node.textContent || '').trim().slice(0, 8),
-        role: node.getAttribute('role') || node.tagName,
-        x: Math.round(rect.left + rect.width / 2),
-        y: Math.round(rect.top + rect.height / 2),
-        w: Math.round(rect.width)
-      });
-    });
-    const at = (x, y) => {
-      const node = document.elementFromPoint(x, y);
-      if (!node) return null;
-      const chain = [];
-      let cursor = node;
-      for (let depth = 0; depth < 4 && cursor; depth += 1) {
-        chain.push(cursor.tagName + '[' + (cursor.getAttribute('role') || '') + '|' + (cursor.getAttribute('aria-label') || '') + ']');
-        cursor = cursor.parentElement;
-      }
-      return chain;
-    };
-    report({
-      event: 'native',
-      step: 'page-controls',
-      total: labels.length,
-      labels: labels.slice(-10),
-      right: at(1160, 709),
-      left: at(1096, 709)
-    });
-  }
 
   function watchKeyboard() {
     const onKeyDown = (event) => {
@@ -216,38 +175,6 @@ function boot() {
     }
     return false;
   }
-}
-
-function temporaryDomProbe() {
-  let dumped = false;
-  setInterval(function () {
-    if (dumped) return;
-    const host = document.querySelector('.amll-player');
-    if (!host) return;
-    const first = host.querySelector('*');
-    if (!first) return;
-    dumped = true;
-    const rows = [];
-    const walk = function (node, depth) {
-      if (rows.length > 44 || depth > 4) return;
-      const rect = node.getBoundingClientRect();
-      const style = getComputedStyle(node);
-      rows.push([
-        depth,
-        node.tagName,
-        String(node.className || '').slice(0, 34),
-        [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)],
-        style.transform === 'none' ? '' : style.transform.slice(0, 26),
-        style.filter === 'none' ? '' : style.filter.slice(0, 26),
-        style.opacity,
-        String(node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 10)
-      ]);
-      const kids = node.children;
-      for (let i = 0; i < kids.length; i += 1) walk(kids[i], depth + 1);
-    };
-    walk(host, 0);
-    window.__amllDiag({ event: 'dom', nodes: rows.length, rows: rows });
-  }, 1200);
 }
 
 function injectStyles() {

@@ -3326,6 +3326,8 @@
   };
   var REPEAT_MODE = { none: "off", one: "one", all: "all" };
   var CSS_ID = "amll-player-style";
+  var BACKGROUND_FPS = 30;
+  var BACKGROUND_SCALE = 0.5;
   function lineStartTime(line, bgLine, fallback) {
     for (const node of [line, bgLine]) {
       if (!node) continue;
@@ -3414,11 +3416,13 @@
         showBottomControlAtom: values.showControls !== "off",
         lyricFontWeightAtom: Number(values.weight) || 600,
         lyricLetterSpacingAtom: Number(values.spacing) || 0,
-        // The background is AMLL's own: its mesh renderer draws the flowing,
-        // cover-coloured layer the player shows behind the lyrics. The library
-        // falls back to its other renderers - and finally to a plain CSS
-        // background - when WebGL is unavailable.
-        lyricBackgroundRendererAtom: { renderer: "mesh" }
+        // The background is AMLL's own renderer, picked in the settings page.
+        // "titanium" is the default: it needs only WebGL1 and, unlike the mesh
+        // gradient, dims itself once lyrics are on screen (`setHasLyric`), which
+        // is what keeps white lyrics legible. "mesh" is AMLL's own default.
+        lyricBackgroundRendererAtom: { renderer: values.background || "titanium" },
+        lyricBackgroundFPSAtom: BACKGROUND_FPS,
+        lyricBackgroundRenderScaleAtom: BACKGROUND_SCALE
       };
       set(next);
     }
@@ -3450,8 +3454,31 @@
     return {
       mount,
       set,
+      /**
+       * AMLL keeps animating while it is merely hidden, and a hidden lyric page
+       * must not cost a core. Tearing the tree down on close puts the client back
+       * to its idle cost; the page is mounted again (28 ms to read the bundle is
+       * cached, ~60 ms to mount) behind the 300 ms slide-in.
+       */
+      unmount() {
+        if (!api || typeof api.dispose !== "function") return;
+        api.dispose();
+        api = null;
+        mounted = false;
+      },
       applySettings,
       setSong,
+      /**
+       * The page is only "opened" while the overlay is on screen. AMLL pauses its
+       * background renderer in that state (`staticMode`), and the frame rate drops
+       * to a crawl: a hidden page must not keep drawing a full-screen shader.
+       */
+      setPageOpen(open) {
+        set({
+          isLyricPageOpenedAtom: Boolean(open),
+          lyricBackgroundFPSAtom: open ? BACKGROUND_FPS : 5
+        });
+      },
       setLines(lines) {
         set({ musicLyricLinesAtom: lines || [] });
       },
@@ -4008,7 +4035,10 @@
           status: String(bridge.statusText || "")
         });
       }
-      if (ui && ui.ready) ui.set({ hideLyricViewAtom: false });
+      if (ui && ui.ready) {
+        ui.set({ hideLyricViewAtom: false });
+        ui.setPageOpen(true);
+      }
       loadLyrics(bridge.song);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
@@ -4021,8 +4051,12 @@
         if (ui && ui.ready) ui.setPlaylistOpened(false);
       }
       root.classList.remove(SHOWN_CLASS);
+      if (ui && ui.ready) ui.setPageOpen(false);
       const node = root;
-      closeTimer = setTimeout(() => node.classList.remove(OPEN_CLASS), 240);
+      closeTimer = setTimeout(() => {
+        node.classList.remove(OPEN_CLASS);
+        if (ui && ui.ready) ui.unmount();
+      }, 240);
       cancelAnimationFrame(frame);
       frame = 0;
       lastFrameAt = 0;
@@ -4297,6 +4331,7 @@
   var FILE_NAME = "amll-lyrics-settings.json";
   var DEFAULTS = {
     size: "medium",
+    background: "titanium",
     blur: "on",
     scale: "on",
     spring: "on",
@@ -4364,6 +4399,25 @@
           key: "roman",
           label: "\u663E\u793A\u97F3\u8BD1\u6B4C\u8BCD",
           hint: "\u6709\u97F3\u8BD1\u65F6\u663E\u793A\u5728\u539F\u6587\u4E0B\u65B9"
+        }
+      ]
+    },
+    {
+      id: "background",
+      title: "\u80CC\u666F",
+      items: [
+        {
+          type: "select",
+          key: "background",
+          label: "\u80CC\u666F\u6548\u679C",
+          hint: "AMLL \u81EA\u5E26\u7684\u6548\u679C\uFF1B\u6D45\u8272\u5C01\u9762\u4E0A\u6D41\u5149\u6E10\u53D8\u4F1A\u8BA9\u767D\u5B57\u53D1\u7070",
+          options: [
+            ["titanium", "\u949B\u5408\u91D1\uFF08\u63A8\u8350\uFF09"],
+            ["mesh", "\u6D41\u5149\u6E10\u53D8"],
+            ["pixi", "\u5C01\u9762\u6D41\u52A8"],
+            ["isolation", "\u5C01\u9762\u5B64\u7ACB"],
+            ["css-bg", "\u7EAF\u8272\u5C01\u9762"]
+          ]
         }
       ]
     },
@@ -4828,7 +4882,6 @@
       whenViewportReady(() => {
         injectStyles();
         installNcmCompat();
-        setTimeout(probeNative, 6e3);
         report2({
           event: "ready",
           hasBetterncm: Boolean(window.betterncm),
@@ -4838,44 +4891,6 @@
         });
       });
     });
-    function probeNative() {
-      const page = document.querySelector("#amll-prebuilt-player");
-      if (!page) {
-        report2({ event: "native", step: "no-page" });
-        return;
-      }
-      const labels = [];
-      page.querySelectorAll('[aria-label], [role="switch"], [role="button"], button').forEach((node) => {
-        const rect = node.getBoundingClientRect();
-        if (rect.width < 2 || rect.height < 2) return;
-        labels.push({
-          label: node.getAttribute("aria-label") || (node.textContent || "").trim().slice(0, 8),
-          role: node.getAttribute("role") || node.tagName,
-          x: Math.round(rect.left + rect.width / 2),
-          y: Math.round(rect.top + rect.height / 2),
-          w: Math.round(rect.width)
-        });
-      });
-      const at = (x, y) => {
-        const node = document.elementFromPoint(x, y);
-        if (!node) return null;
-        const chain = [];
-        let cursor = node;
-        for (let depth = 0; depth < 4 && cursor; depth += 1) {
-          chain.push(cursor.tagName + "[" + (cursor.getAttribute("role") || "") + "|" + (cursor.getAttribute("aria-label") || "") + "]");
-          cursor = cursor.parentElement;
-        }
-        return chain;
-      };
-      report2({
-        event: "native",
-        step: "page-controls",
-        total: labels.length,
-        labels: labels.slice(-10),
-        right: at(1160, 709),
-        left: at(1096, 709)
-      });
-    }
     function watchKeyboard() {
       const onKeyDown = (event) => {
         if (event.key === "Escape" && settings.isOpen()) {

@@ -13,6 +13,7 @@ const FILE_NAME = 'amll-lyrics-settings.json';
 
 export const DEFAULTS = {
   size: 'medium',
+  background: 'titanium',
   blur: 'on',
   scale: 'on',
   spring: 'on',
@@ -81,6 +82,25 @@ const SECTIONS = [
         key: 'roman',
         label: '显示音译歌词',
         hint: '有音译时显示在原文下方'
+      }
+    ]
+  },
+  {
+    id: 'background',
+    title: '背景',
+    items: [
+      {
+        type: 'select',
+        key: 'background',
+        label: '背景效果',
+        hint: 'AMLL 自带的效果；浅色封面上流光渐变会让白字发灰',
+        options: [
+          ['titanium', '钛合金（推荐）'],
+          ['mesh', '流光渐变'],
+          ['pixi', '封面流动'],
+          ['isolation', '封面孤立'],
+          ['css-bg', '纯色封面']
+        ]
       }
     ]
   },

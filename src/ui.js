@@ -19,6 +19,12 @@ const REPEAT_MODE = { none: 'off', one: 'one', all: 'all' };
 
 const CSS_ID = 'amll-player-style';
 
+// The background renderers are full-screen fragment shaders. 30 fps at half
+// resolution is indistinguishable from AMLL's 60 fps at 1x and costs a fraction
+// of the CPU inside the client.
+const BACKGROUND_FPS = 30;
+const BACKGROUND_SCALE = 0.5;
+
 /** The line's timestamp: the event hands over rendered lines, not raw data. */
 function lineStartTime(line, bgLine, fallback) {
   for (const node of [line, bgLine]) {
@@ -125,11 +131,13 @@ export function createUiBridge(options) {
       showBottomControlAtom: values.showControls !== 'off',
       lyricFontWeightAtom: Number(values.weight) || 600,
       lyricLetterSpacingAtom: Number(values.spacing) || 0,
-      // The background is AMLL's own: its mesh renderer draws the flowing,
-      // cover-coloured layer the player shows behind the lyrics. The library
-      // falls back to its other renderers - and finally to a plain CSS
-      // background - when WebGL is unavailable.
-      lyricBackgroundRendererAtom: { renderer: 'mesh' }
+      // The background is AMLL's own renderer, picked in the settings page.
+      // "titanium" is the default: it needs only WebGL1 and, unlike the mesh
+      // gradient, dims itself once lyrics are on screen (`setHasLyric`), which
+      // is what keeps white lyrics legible. "mesh" is AMLL's own default.
+      lyricBackgroundRendererAtom: { renderer: values.background || 'titanium' },
+      lyricBackgroundFPSAtom: BACKGROUND_FPS,
+      lyricBackgroundRenderScaleAtom: BACKGROUND_SCALE
     };
     set(next);
   }
@@ -165,8 +173,31 @@ export function createUiBridge(options) {
   return {
     mount,
     set,
+    /**
+     * AMLL keeps animating while it is merely hidden, and a hidden lyric page
+     * must not cost a core. Tearing the tree down on close puts the client back
+     * to its idle cost; the page is mounted again (28 ms to read the bundle is
+     * cached, ~60 ms to mount) behind the 300 ms slide-in.
+     */
+    unmount() {
+      if (!api || typeof api.dispose !== 'function') return;
+      api.dispose();
+      api = null;
+      mounted = false;
+    },
     applySettings,
     setSong,
+    /**
+     * The page is only "opened" while the overlay is on screen. AMLL pauses its
+     * background renderer in that state (`staticMode`), and the frame rate drops
+     * to a crawl: a hidden page must not keep drawing a full-screen shader.
+     */
+    setPageOpen(open) {
+      set({
+        isLyricPageOpenedAtom: Boolean(open),
+        lyricBackgroundFPSAtom: open ? BACKGROUND_FPS : 5
+      });
+    },
     setLines(lines) {
       set({ musicLyricLinesAtom: lines || [] });
     },

@@ -309,7 +309,10 @@ export function createOverlay(options) {
         status: String(bridge.statusText || '')
       });
     }
-    if (ui && ui.ready) ui.set({ hideLyricViewAtom: false });
+    if (ui && ui.ready) {
+      ui.set({ hideLyricViewAtom: false });
+      ui.setPageOpen(true);
+    }
     loadLyrics(bridge.song);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(tick);
@@ -323,8 +326,13 @@ export function createOverlay(options) {
       if (ui && ui.ready) ui.setPlaylistOpened(false);
     }
     root.classList.remove(SHOWN_CLASS);
+    if (ui && ui.ready) ui.setPageOpen(false);
     const node = root;
-    closeTimer = setTimeout(() => node.classList.remove(OPEN_CLASS), 240);
+    closeTimer = setTimeout(() => {
+      node.classList.remove(OPEN_CLASS);
+      // The transition is over: the hidden page has to stop animating.
+      if (ui && ui.ready) ui.unmount();
+    }, 240);
     cancelAnimationFrame(frame);
     frame = 0;
     lastFrameAt = 0;
