@@ -6,6 +6,8 @@
 
 ![歌词页](docs/preview.png)
 
+![播放列表](docs/playlist.png)
+
 ![设置页](docs/settings.png)
 
 ## 功能
