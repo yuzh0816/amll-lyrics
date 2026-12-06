@@ -3819,6 +3819,8 @@
     let frames = 0;
     let frameWindowStart = 0;
     let tickWork = 0;
+    let lastFrameStamp = 0;
+    let maxGap = 0;
     let lastPlaying = null;
     let playing = false;
     let loadedSongId = "";
@@ -4057,6 +4059,11 @@
       }
       frames += 1;
       if (!frameWindowStart) frameWindowStart = now;
+      if (lastFrameStamp) {
+        const gap = now - lastFrameStamp;
+        if (gap > maxGap) maxGap = gap;
+      }
+      lastFrameStamp = now;
       if (now - frameWindowStart >= 3e3) {
         const elapsed = now - frameWindowStart;
         if (onDiagnostic) {
@@ -4064,11 +4071,13 @@
             event: "fps",
             fps: Math.round(frames * 1e3 / elapsed),
             workMs: Math.round(tickWork * 10 / frames) / 10,
+            maxGap: Math.round(maxGap),
             playing: bridge.playing
           });
         }
         frames = 0;
         tickWork = 0;
+        maxGap = 0;
         frameWindowStart = now;
       }
       tickWork += performance.now() - now;
