@@ -1,0 +1,3344 @@
+(() => {
+  // node_modules/@applemusic-like-lyrics/core/dist/style.css
+  var style_default = ".amll-lyric-player {\n  width: 100%;\n  max-width: 100%;\n  height: 100%;\n  color: var(--amll-lp-color, white);\n  contain: strict;\n  mix-blend-mode: plus-lighter;\n  font-size: var(--amll-lp-font-size, max(max(5vh, 2.5vw), 12px));\n  overflow: hidden;\n\n  @media screen and (width <= 768px) {\n    font-size: var(--amll-lp-font-size, max(8vw, 12px));\n  }\n\n  &.dom {\n    --amll-lp-line-width-aspect: .8;\n    --amll-lp-line-padding-x: 1em;\n    --amll-lp-bg-line-scale: .7;\n    user-select: none;\n    box-sizing: content-box;\n    z-index: 1;\n    line-height: 1.2;\n  }\n}\n\n@media screen and (width <= 768px) {\n  .amll-lyric-player {\n    --amll-lp-line-width-aspect: 1;\n    --amll-lp-line-padding-x: 0;\n  }\n}\n.FmKaba_lyricLineWrapper {\n  box-sizing: border-box;\n  width: 100%;\n  padding: .4em var(--lyric-line-padding-x);\n  will-change: transform;\n  border-radius: .25em;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: .3em;\n  transition: opacity .4s, filter .4s, background-color .25s;\n  display: flex;\n  position: absolute;\n  top: 0;\n  left: 0;\n\n  &:not(.FmKaba_bottomLineWrapper):hover {\n    background-color: var(--amll-lp-hover-bg-color, #fff1);\n  }\n\n  &:not(.FmKaba_bottomLineWrapper):active {\n    background-color: var(--amll-lp-hover-bg-color, #ffffff05);\n  }\n}\n\n.FmKaba_lyricLine {\n  box-sizing: border-box;\n  width: var(--amll-lp-width, 100%);\n  min-width: var(--amll-lp-width, 100%);\n  max-width: var(--amll-lp-width, 100%);\n  contain: layout style paint;\n  content-visibility: auto;\n  contain-intrinsic-size: auto 40px;\n  backface-visibility: hidden;\n  transform-origin: 0;\n  --bright-mask-alpha: .2;\n  --dark-mask-alpha: .2;\n  height: fit-content;\n  margin: -.2em;\n  padding: .2em;\n  transition: box-shadow .25s;\n  position: relative;\n\n  &.FmKaba_gradientMask {\n    --bright-mask-alpha: 1;\n    --dark-mask-alpha: .4;\n  }\n}\n\n.FmKaba_lyricDuetLine {\n  text-align: right;\n  transform-origin: 100%;\n}\n\n.FmKaba_lyricMainLine {\n  contain: layout style;\n  margin: -1em;\n  padding: 1em;\n  transition: opacity .3s .1s;\n\n  & span {\n    text-align: start;\n    vertical-align: bottom;\n    display: inline-block;\n  }\n\n  & .FmKaba_romanWord {\n    padding-inline-end: .3em;\n    font-size: .5em;\n    line-height: 1em;\n    display: flex;\n  }\n\n  & .FmKaba_rubyWord {\n    justify-content: center;\n    min-height: 1em;\n    font-size: .5em;\n    line-height: 1em;\n    display: flex;\n  }\n\n  & .FmKaba_wordWithRuby {\n    vertical-align: bottom;\n    flex-direction: column;\n    align-items: center;\n    display: inline-flex;\n  }\n\n  & .FmKaba_wordBody {\n    flex-direction: column;\n    display: flex;\n  }\n\n  & .FmKaba_rubyBaseWord {\n    white-space: nowrap;\n    flex-wrap: nowrap;\n    justify-content: center;\n    display: inline-flex;\n  }\n\n  & > span, & span.FmKaba_emphasizeWrapper {\n    white-space: pre-wrap;\n    vertical-align: bottom;\n    contain: layout style;\n    margin: -1em;\n    padding: 1em;\n    display: inline-block;\n\n    & > span {\n      margin: -1em;\n      padding: 1em;\n    }\n\n    &.FmKaba_emphasize, & span.FmKaba_emphasize {\n      backface-visibility: hidden;\n\n      & > span {\n        backface-visibility: hidden;\n        margin: -1em;\n        padding: 1em;\n      }\n    }\n  }\n}\n\n.FmKaba_lyricBgLine {\n  opacity: .4;\n  font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);\n  transition: background-color .25s, box-shadow .25s;\n\n  & .FmKaba_lyricMainLine {\n    padding: 1.2em 1em;\n  }\n\n  &.FmKaba_active {\n    opacity: .4;\n  }\n}\n\n.FmKaba_lyricMainLineBright, .FmKaba_lyricMainLineDim {\n  mix-blend-mode: plus-lighter;\n  transition: opacity .45s ease-out;\n}\n\n.FmKaba_lyricMainLineBright {\n  --bright-mask-alpha: 1;\n  --dark-mask-alpha: .4;\n  opacity: 0;\n}\n\n.FmKaba_lyricMainLineDim {\n  opacity: .2;\n  pointer-events: none;\n  user-select: none;\n  margin: 0;\n  position: absolute;\n}\n\n.FmKaba_lyricLine.FmKaba_gradientMask {\n  & > .FmKaba_lyricMainLineBright {\n    opacity: 1;\n    transition-duration: .3s;\n  }\n\n  & > .FmKaba_lyricMainLineDim {\n    opacity: 0;\n    transition-duration: .3s;\n  }\n}\n\n.FmKaba_lyricSubLine {\n  opacity: .3;\n  font-size: max(.5em, 10px);\n  line-height: 1.5em;\n  transition: opacity .2s .25s;\n\n  @supports (mix-blend-mode: plus-lighter) {\n    opacity: .3;\n  }\n}\n\n.FmKaba_bottomLine {\n  font-size: var(--amll-lp-bottom-line-font-size, max(.7em, 10px));\n  cursor: default;\n  opacity: .2;\n  padding-top: 0;\n  padding-bottom: 0;\n  line-height: 1.8em;\n  transition: opacity .4s;\n\n  &.FmKaba_gradientMask {\n    opacity: .85;\n  }\n\n  &:empty {\n    height: 0;\n    margin: 0;\n    padding: 0;\n    display: none;\n  }\n}\n\n.FmKaba_bgWrapper {\n  top: 100%;\n  left: var(--lyric-line-padding-x);\n  z-index: -1;\n  align-items: inherit;\n  width: calc(100% - var(--lyric-line-padding-x) * 2);\n  visibility: visible;\n  pointer-events: auto;\n  opacity: 0;\n  transform-origin: 0 0;\n  flex-direction: column;\n  transition: opacity .3s;\n  display: flex;\n  position: absolute;\n}\n\n.FmKaba_bgWrapperTop {\n  transform-origin: 0 100%;\n  width: 100%;\n  position: relative;\n  top: auto;\n  bottom: auto;\n  left: 0;\n}\n\n.FmKaba_bgWrapperActive {\n  opacity: 1;\n  width: 100%;\n  position: relative;\n  top: auto;\n  bottom: auto;\n  left: 0;\n}\n\n.FmKaba_bgWrapperHidden {\n  visibility: hidden;\n  pointer-events: none;\n}\n\n.FmKaba_interludeDots {\n  width: fit-content;\n  height: clamp(.5em, 1vh, 3em);\n  padding: .4em var(--lyric-line-padding-x);\n  transform-origin: center;\n  align-items: center;\n  gap: .18em;\n  display: flex;\n  position: absolute;\n  left: 0;\n\n  & > * {\n    background-color: var(--amll-lp-color, white);\n    aspect-ratio: 1;\n    border-radius: 50%;\n    width: .3em;\n    height: .3em;\n    display: inline-block;\n  }\n}\n\n.FmKaba_disableSpring > *, .FmKaba_disableSpring .FmKaba_lyricLine {\n  transition: filter .25s, transform .5s, background-color .25s, box-shadow .25s;\n}\n\n.FmKaba_tmpDisableTransition {\n  transition: none !important;\n}\n\n.amll-lyric-player {\n  --lyric-line-padding-x: 1em;\n  touch-action: pan-x;\n\n  @media screen and (width <= 500px) {\n    --lyric-line-padding-x: 20px;\n  }\n\n  &:hover .FmKaba_lyricLine, &:hover .FmKaba_lyricLineWrapper {\n    filter: unset !important;\n  }\n\n  &:not(.FmKaba_playing) .FmKaba_bgWrapper {\n    opacity: 1;\n    width: 100%;\n    position: relative;\n    top: auto;\n    bottom: auto;\n    left: 0;\n  }\n\n  &.FmKaba_hasDuetLine {\n    & .FmKaba_lyricLine:not(.FmKaba_lyricDuetLine) {\n      padding-right: 15%;\n    }\n\n    & .FmKaba_lyricDuetLine {\n      padding-left: 15%;\n    }\n\n    & .FmKaba_isDuetWrapper {\n      align-items: flex-end;\n\n      & .FmKaba_bgWrapper {\n        transform-origin: 100% 0;\n      }\n\n      & .FmKaba_bgWrapperTop {\n        transform-origin: 100% 100%;\n      }\n    }\n  }\n}\n";
+
+  // src/style.css
+  var style_default2 = `/* The lyric view. White-on-dark, blurred cover behind it, and the client's own
+   playbar left visible underneath (the layer stops 72px above the bottom). */
+
+.amll-entry {
+  position: fixed;
+  right: 20px;
+  bottom: 84px;
+  z-index: 2147482000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, .08);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .94);
+  color: #777;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .1);
+  cursor: pointer;
+  /* The client marks large regions as window-drag areas; without this the click
+     is consumed by the drag region instead of the button. */
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+  opacity: .78;
+  transition: opacity .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.amll-entry:hover {
+  opacity: 1;
+  color: #ec4141;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+}
+.amll-entry.amll-entry-on {
+  opacity: 1;
+  color: #ec4141;
+}
+
+.amll-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 72px;
+  z-index: 2147483000;
+  display: none;
+  overflow: hidden;
+  background: #0e0e12;
+  font-family: inherit;
+  user-select: none;
+}
+.amll-root.amll-open {
+  display: block;
+}
+
+.amll-backdrop,
+.amll-flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.amll-backdrop {
+  filter: blur(64px) saturate(1.3) brightness(.9);
+  transform: scale(1.15);
+  opacity: .6;
+}
+.amll-flow {
+  opacity: .5;
+}
+
+.amll-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(24, 24, 32, .18), rgba(10, 10, 14, .86) 78%),
+    linear-gradient(180deg, rgba(10, 10, 14, .45) 0%, rgba(10, 10, 14, .1) 30%, rgba(10, 10, 14, .5) 100%);
+  pointer-events: none;
+}
+
+.amll-header {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 24px;
+  pointer-events: none;
+}
+.amll-header > * {
+  pointer-events: auto;
+}
+
+.amll-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, .08);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+  flex: 0 0 auto;
+}
+
+.amll-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.amll-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amll-artist {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: rgba(255, 255, 255, .62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amll-status {
+  font-size: 11px;
+  line-height: 15px;
+  color: rgba(255, 255, 255, .38);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.amll-close {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .1);
+  color: rgba(255, 255, 255, .82);
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.amll-close:hover {
+  background: rgba(255, 255, 255, .2);
+  color: #fff;
+}
+
+.amll-player {
+  position: absolute;
+  inset: 0;
+  /* AMLL lays its lines out against this box, so the indent and the headroom for
+     the header come from here rather than from the lyric component. */
+  padding: 7% 6% 4% 7%;
+  box-sizing: border-box;
+}
+.amll-player > * {
+  width: 100%;
+  height: 100%;
+}
+
+/* AMLL ships a Latin-first font stack, which turns CJK lyrics into boxes. */
+.amll-player,
+.amll-player * {
+  font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
+    system-ui, sans-serif !important;
+}
+`;
+
+  // src/amll-loader.js
+  var BUNDLE_NAME = "amll-core.bundle.js";
+  var RELATIVE_DIRS = [
+    "plugins_runtime/amll-lyrics",
+    "plugins/amll-lyrics",
+    "plugins_runtime/BnCompat/../amll-lyrics"
+  ];
+  var FALLBACK_PATHS = ["C:/betterncm/" + BUNDLE_NAME];
+  var pending = null;
+  async function resolveBase() {
+    try {
+      const api = window.betterncm && window.betterncm.app;
+      if (!api || typeof api.getDataPath !== "function") return "";
+      const path = await api.getDataPath();
+      return path ? String(path).replace(/[\\/]+$/, "") : "";
+    } catch (error) {
+      return "";
+    }
+  }
+  async function readSource() {
+    const fs = window.betterncm && window.betterncm.fs;
+    if (!fs || typeof fs.readFileText !== "function") throw new Error("betterncm.fs is unavailable");
+    const base = await resolveBase();
+    const paths = [];
+    if (base) {
+      for (const dir of RELATIVE_DIRS) paths.push(`${base}/${dir}/${BUNDLE_NAME}`);
+    }
+    for (const path of FALLBACK_PATHS) paths.push(path);
+    const failures = [];
+    for (const path of paths) {
+      try {
+        const source = await fs.readFileText(path);
+        if (typeof source === "string" && source.length > 1024) return source;
+        failures.push(`${path}: ${String(source).slice(0, 40)}`);
+      } catch (error) {
+        failures.push(`${path}: ${error && error.message || error}`);
+      }
+    }
+    throw new Error("AMLL bundle not found (" + failures.slice(0, 3).join("; ") + ")");
+  }
+  function loadAmll() {
+    if (window.__AMLL && window.__AMLL.LyricPlayer) return Promise.resolve(window.__AMLL);
+    if (pending) return pending;
+    pending = readSource().then((source) => {
+      new Function(source)();
+      if (!window.__AMLL || !window.__AMLL.LyricPlayer) throw new Error("bundle did not expose LyricPlayer");
+      return window.__AMLL;
+    }).catch((error) => {
+      pending = null;
+      throw error;
+    });
+    return pending;
+  }
+
+  // node_modules/pako/dist/pako.mjs
+  var Z_FIXED$1 = 4;
+  var Z_BINARY = 0;
+  var Z_TEXT = 1;
+  var Z_UNKNOWN = 2;
+  function zero$1(buf) {
+    let len = buf.length;
+    while (--len >= 0) buf[len] = 0;
+  }
+  var STORED_BLOCK = 0;
+  var STATIC_TREES = 1;
+  var DYN_TREES = 2;
+  var LENGTH_CODES = 29;
+  var LITERALS = 256;
+  var L_CODES = 286;
+  var D_CODES = 30;
+  var BL_CODES = 19;
+  var HEAP_SIZE$1 = 573;
+  var MAX_BITS = 15;
+  var Buf_size = 16;
+  var END_BLOCK = 256;
+  var REP_3_6 = 16;
+  var REPZ_3_10 = 17;
+  var REPZ_11_138 = 18;
+  var extra_lbits = new Uint8Array([
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    0
+  ]);
+  var extra_dbits = new Uint8Array([
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    7,
+    7,
+    8,
+    8,
+    9,
+    9,
+    10,
+    10,
+    11,
+    11,
+    12,
+    12,
+    13,
+    13
+  ]);
+  var extra_blbits = new Uint8Array([
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    3,
+    7
+  ]);
+  var bl_order = new Uint8Array([
+    16,
+    17,
+    18,
+    0,
+    8,
+    7,
+    9,
+    6,
+    10,
+    5,
+    11,
+    4,
+    12,
+    3,
+    13,
+    2,
+    14,
+    1,
+    15
+  ]);
+  var DIST_CODE_LEN = 512;
+  var static_ltree = new Array(288 * 2);
+  zero$1(static_ltree);
+  var static_dtree = new Array(D_CODES * 2);
+  zero$1(static_dtree);
+  var _dist_code = new Array(DIST_CODE_LEN);
+  zero$1(_dist_code);
+  var _length_code = new Array(256);
+  zero$1(_length_code);
+  var base_length = new Array(LENGTH_CODES);
+  zero$1(base_length);
+  var base_dist = new Array(D_CODES);
+  zero$1(base_dist);
+  var d_code = (dist) => {
+    return dist < 256 ? _dist_code[dist] : _dist_code[256 + (dist >>> 7)];
+  };
+  var put_short = (s, w) => {
+    s.pending_buf[s.pending++] = w & 255;
+    s.pending_buf[s.pending++] = w >>> 8 & 255;
+  };
+  var send_bits = (s, value, length) => {
+    if (s.bi_valid > Buf_size - length) {
+      s.bi_buf |= value << s.bi_valid & 65535;
+      put_short(s, s.bi_buf);
+      s.bi_buf = value >> Buf_size - s.bi_valid;
+      s.bi_valid += length - Buf_size;
+    } else {
+      s.bi_buf |= value << s.bi_valid & 65535;
+      s.bi_valid += length;
+    }
+  };
+  var send_code = (s, c, tree) => {
+    send_bits(s, tree[c * 2], tree[c * 2 + 1]);
+  };
+  var bi_reverse = (code, len) => {
+    let res = 0;
+    do {
+      res |= code & 1;
+      code >>>= 1;
+      res <<= 1;
+    } while (--len > 0);
+    return res >>> 1;
+  };
+  var gen_bitlen = (s, desc) => {
+    const tree = desc.dyn_tree;
+    const max_code = desc.max_code;
+    const stree = desc.stat_desc.static_tree;
+    const has_stree = desc.stat_desc.has_stree;
+    const extra = desc.stat_desc.extra_bits;
+    const base = desc.stat_desc.extra_base;
+    const max_length = desc.stat_desc.max_length;
+    let h;
+    let n, m;
+    let bits;
+    let xbits;
+    let f;
+    let overflow = 0;
+    for (bits = 0; bits <= MAX_BITS; bits++) s.bl_count[bits] = 0;
+    tree[s.heap[s.heap_max] * 2 + 1] = 0;
+    for (h = s.heap_max + 1; h < HEAP_SIZE$1; h++) {
+      n = s.heap[h];
+      bits = tree[tree[n * 2 + 1] * 2 + 1] + 1;
+      if (bits > max_length) {
+        bits = max_length;
+        overflow++;
+      }
+      tree[n * 2 + 1] = bits;
+      if (n > max_code) continue;
+      s.bl_count[bits]++;
+      xbits = 0;
+      if (n >= base) xbits = extra[n - base];
+      f = tree[n * 2];
+      s.opt_len += f * (bits + xbits);
+      if (has_stree) s.static_len += f * (stree[n * 2 + 1] + xbits);
+    }
+    if (overflow === 0) return;
+    do {
+      bits = max_length - 1;
+      while (s.bl_count[bits] === 0) bits--;
+      s.bl_count[bits]--;
+      s.bl_count[bits + 1] += 2;
+      s.bl_count[max_length]--;
+      overflow -= 2;
+    } while (overflow > 0);
+    for (bits = max_length; bits !== 0; bits--) {
+      n = s.bl_count[bits];
+      while (n !== 0) {
+        m = s.heap[--h];
+        if (m > max_code) continue;
+        if (tree[m * 2 + 1] !== bits) {
+          s.opt_len += (bits - tree[m * 2 + 1]) * tree[m * 2];
+          tree[m * 2 + 1] = bits;
+        }
+        n--;
+      }
+    }
+  };
+  var gen_codes = (tree, max_code, bl_count) => {
+    const next_code = new Array(16);
+    let code = 0;
+    let bits;
+    let n;
+    for (bits = 1; bits <= MAX_BITS; bits++) {
+      code = code + bl_count[bits - 1] << 1;
+      next_code[bits] = code;
+    }
+    for (n = 0; n <= max_code; n++) {
+      let len = tree[n * 2 + 1];
+      if (len === 0) continue;
+      tree[n * 2] = bi_reverse(next_code[len]++, len);
+    }
+  };
+  var init_block = (s) => {
+    let n;
+    for (n = 0; n < L_CODES; n++) s.dyn_ltree[n * 2] = 0;
+    for (n = 0; n < D_CODES; n++) s.dyn_dtree[n * 2] = 0;
+    for (n = 0; n < BL_CODES; n++) s.bl_tree[n * 2] = 0;
+    s.dyn_ltree[END_BLOCK * 2] = 1;
+    s.opt_len = s.static_len = 0;
+    s.sym_next = s.matches = 0;
+  };
+  var bi_windup = (s) => {
+    if (s.bi_valid > 8) put_short(s, s.bi_buf);
+    else if (s.bi_valid > 0) s.pending_buf[s.pending++] = s.bi_buf;
+    s.bi_buf = 0;
+    s.bi_valid = 0;
+  };
+  var smaller = (tree, n, m, depth) => {
+    const _n2 = n * 2;
+    const _m2 = m * 2;
+    return tree[_n2] < tree[_m2] || tree[_n2] === tree[_m2] && depth[n] <= depth[m];
+  };
+  var pqdownheap = (s, tree, k) => {
+    const v = s.heap[k];
+    let j = k << 1;
+    while (j <= s.heap_len) {
+      if (j < s.heap_len && smaller(tree, s.heap[j + 1], s.heap[j], s.depth)) j++;
+      if (smaller(tree, v, s.heap[j], s.depth)) break;
+      s.heap[k] = s.heap[j];
+      k = j;
+      j <<= 1;
+    }
+    s.heap[k] = v;
+  };
+  var compress_block = (s, ltree, dtree) => {
+    let dist;
+    let lc;
+    let sx = 0;
+    let code;
+    let extra;
+    if (s.sym_next !== 0) do {
+      dist = s.pending_buf[s.sym_buf + sx++] & 255;
+      dist += (s.pending_buf[s.sym_buf + sx++] & 255) << 8;
+      lc = s.pending_buf[s.sym_buf + sx++];
+      if (dist === 0) send_code(s, lc, ltree);
+      else {
+        code = _length_code[lc];
+        send_code(s, code + LITERALS + 1, ltree);
+        extra = extra_lbits[code];
+        if (extra !== 0) {
+          lc -= base_length[code];
+          send_bits(s, lc, extra);
+        }
+        dist--;
+        code = d_code(dist);
+        send_code(s, code, dtree);
+        extra = extra_dbits[code];
+        if (extra !== 0) {
+          dist -= base_dist[code];
+          send_bits(s, dist, extra);
+        }
+      }
+    } while (sx < s.sym_next);
+    send_code(s, END_BLOCK, ltree);
+  };
+  var build_tree = (s, desc) => {
+    const tree = desc.dyn_tree;
+    const stree = desc.stat_desc.static_tree;
+    const has_stree = desc.stat_desc.has_stree;
+    const elems = desc.stat_desc.elems;
+    let n, m;
+    let max_code = -1;
+    let node;
+    s.heap_len = 0;
+    s.heap_max = HEAP_SIZE$1;
+    for (n = 0; n < elems; n++) if (tree[n * 2] !== 0) {
+      s.heap[++s.heap_len] = max_code = n;
+      s.depth[n] = 0;
+    } else tree[n * 2 + 1] = 0;
+    while (s.heap_len < 2) {
+      node = s.heap[++s.heap_len] = max_code < 2 ? ++max_code : 0;
+      tree[node * 2] = 1;
+      s.depth[node] = 0;
+      s.opt_len--;
+      if (has_stree) s.static_len -= stree[node * 2 + 1];
+    }
+    desc.max_code = max_code;
+    for (n = s.heap_len >> 1; n >= 1; n--) pqdownheap(s, tree, n);
+    node = elems;
+    do {
+      n = s.heap[1];
+      s.heap[1] = s.heap[s.heap_len--];
+      pqdownheap(s, tree, 1);
+      m = s.heap[1];
+      s.heap[--s.heap_max] = n;
+      s.heap[--s.heap_max] = m;
+      tree[node * 2] = tree[n * 2] + tree[m * 2];
+      s.depth[node] = (s.depth[n] >= s.depth[m] ? s.depth[n] : s.depth[m]) + 1;
+      tree[n * 2 + 1] = tree[m * 2 + 1] = node;
+      s.heap[1] = node++;
+      pqdownheap(s, tree, 1);
+    } while (s.heap_len >= 2);
+    s.heap[--s.heap_max] = s.heap[1];
+    gen_bitlen(s, desc);
+    gen_codes(tree, max_code, s.bl_count);
+  };
+  var scan_tree = (s, tree, max_code) => {
+    let n;
+    let prevlen = -1;
+    let curlen;
+    let nextlen = tree[1];
+    let count = 0;
+    let max_count = 7;
+    let min_count = 4;
+    if (nextlen === 0) {
+      max_count = 138;
+      min_count = 3;
+    }
+    tree[(max_code + 1) * 2 + 1] = 65535;
+    for (n = 0; n <= max_code; n++) {
+      curlen = nextlen;
+      nextlen = tree[(n + 1) * 2 + 1];
+      if (++count < max_count && curlen === nextlen) continue;
+      else if (count < min_count) s.bl_tree[curlen * 2] += count;
+      else if (curlen !== 0) {
+        if (curlen !== prevlen) s.bl_tree[curlen * 2]++;
+        s.bl_tree[REP_3_6 * 2]++;
+      } else if (count <= 10) s.bl_tree[REPZ_3_10 * 2]++;
+      else s.bl_tree[REPZ_11_138 * 2]++;
+      count = 0;
+      prevlen = curlen;
+      if (nextlen === 0) {
+        max_count = 138;
+        min_count = 3;
+      } else if (curlen === nextlen) {
+        max_count = 6;
+        min_count = 3;
+      } else {
+        max_count = 7;
+        min_count = 4;
+      }
+    }
+  };
+  var send_tree = (s, tree, max_code) => {
+    let n;
+    let prevlen = -1;
+    let curlen;
+    let nextlen = tree[1];
+    let count = 0;
+    let max_count = 7;
+    let min_count = 4;
+    if (nextlen === 0) {
+      max_count = 138;
+      min_count = 3;
+    }
+    for (n = 0; n <= max_code; n++) {
+      curlen = nextlen;
+      nextlen = tree[(n + 1) * 2 + 1];
+      if (++count < max_count && curlen === nextlen) continue;
+      else if (count < min_count) do
+        send_code(s, curlen, s.bl_tree);
+      while (--count !== 0);
+      else if (curlen !== 0) {
+        if (curlen !== prevlen) {
+          send_code(s, curlen, s.bl_tree);
+          count--;
+        }
+        send_code(s, REP_3_6, s.bl_tree);
+        send_bits(s, count - 3, 2);
+      } else if (count <= 10) {
+        send_code(s, REPZ_3_10, s.bl_tree);
+        send_bits(s, count - 3, 3);
+      } else {
+        send_code(s, REPZ_11_138, s.bl_tree);
+        send_bits(s, count - 11, 7);
+      }
+      count = 0;
+      prevlen = curlen;
+      if (nextlen === 0) {
+        max_count = 138;
+        min_count = 3;
+      } else if (curlen === nextlen) {
+        max_count = 6;
+        min_count = 3;
+      } else {
+        max_count = 7;
+        min_count = 4;
+      }
+    }
+  };
+  var build_bl_tree = (s) => {
+    let max_blindex;
+    scan_tree(s, s.dyn_ltree, s.l_desc.max_code);
+    scan_tree(s, s.dyn_dtree, s.d_desc.max_code);
+    build_tree(s, s.bl_desc);
+    for (max_blindex = BL_CODES - 1; max_blindex >= 3; max_blindex--) if (s.bl_tree[bl_order[max_blindex] * 2 + 1] !== 0) break;
+    s.opt_len += 3 * (max_blindex + 1) + 5 + 5 + 4;
+    return max_blindex;
+  };
+  var send_all_trees = (s, lcodes, dcodes, blcodes) => {
+    let rank;
+    send_bits(s, lcodes - 257, 5);
+    send_bits(s, dcodes - 1, 5);
+    send_bits(s, blcodes - 4, 4);
+    for (rank = 0; rank < blcodes; rank++) send_bits(s, s.bl_tree[bl_order[rank] * 2 + 1], 3);
+    send_tree(s, s.dyn_ltree, lcodes - 1);
+    send_tree(s, s.dyn_dtree, dcodes - 1);
+  };
+  var detect_data_type = (s) => {
+    let block_mask = 4093624447;
+    let n;
+    for (n = 0; n <= 31; n++, block_mask >>>= 1) if (block_mask & 1 && s.dyn_ltree[n * 2] !== 0) return Z_BINARY;
+    if (s.dyn_ltree[18] !== 0 || s.dyn_ltree[20] !== 0 || s.dyn_ltree[26] !== 0) return Z_TEXT;
+    for (n = 32; n < LITERALS; n++) if (s.dyn_ltree[n * 2] !== 0) return Z_TEXT;
+    return Z_BINARY;
+  };
+  var _tr_stored_block = (s, buf, stored_len, last) => {
+    send_bits(s, (STORED_BLOCK << 1) + (last ? 1 : 0), 3);
+    bi_windup(s);
+    put_short(s, stored_len);
+    put_short(s, ~stored_len);
+    if (stored_len) s.pending_buf.set(s.window.subarray(buf, buf + stored_len), s.pending);
+    s.pending += stored_len;
+  };
+  var _tr_flush_block = (s, buf, stored_len, last) => {
+    let opt_lenb, static_lenb;
+    let max_blindex = 0;
+    if (s.level > 0) {
+      if (s.strm.data_type === Z_UNKNOWN) s.strm.data_type = detect_data_type(s);
+      build_tree(s, s.l_desc);
+      build_tree(s, s.d_desc);
+      max_blindex = build_bl_tree(s);
+      opt_lenb = s.opt_len + 3 + 7 >>> 3;
+      static_lenb = s.static_len + 3 + 7 >>> 3;
+      if (static_lenb <= opt_lenb || s.strategy === Z_FIXED$1) opt_lenb = static_lenb;
+    } else opt_lenb = static_lenb = stored_len + 5;
+    if (stored_len + 4 <= opt_lenb && buf !== -1) _tr_stored_block(s, buf, stored_len, last);
+    else if (s.strategy === Z_FIXED$1 || static_lenb === opt_lenb) {
+      send_bits(s, (STATIC_TREES << 1) + (last ? 1 : 0), 3);
+      compress_block(s, static_ltree, static_dtree);
+    } else {
+      send_bits(s, (DYN_TREES << 1) + (last ? 1 : 0), 3);
+      send_all_trees(s, s.l_desc.max_code + 1, s.d_desc.max_code + 1, max_blindex + 1);
+      compress_block(s, s.dyn_ltree, s.dyn_dtree);
+    }
+    init_block(s);
+    if (last) bi_windup(s);
+  };
+  var _tr_tally = (s, dist, lc) => {
+    s.pending_buf[s.sym_buf + s.sym_next++] = dist;
+    s.pending_buf[s.sym_buf + s.sym_next++] = dist >> 8;
+    s.pending_buf[s.sym_buf + s.sym_next++] = lc;
+    if (dist === 0) s.dyn_ltree[lc * 2]++;
+    else {
+      s.matches++;
+      dist--;
+      s.dyn_ltree[(_length_code[lc] + LITERALS + 1) * 2]++;
+      s.dyn_dtree[d_code(dist) * 2]++;
+    }
+    return s.sym_next === s.sym_end;
+  };
+  var adler32 = (adler, buf, len, pos) => {
+    let s1 = adler & 65535 | 0, s2 = adler >>> 16 & 65535 | 0, n = 0;
+    while (len !== 0) {
+      n = len > 2e3 ? 2e3 : len;
+      len -= n;
+      do {
+        s1 = s1 + buf[pos++] | 0;
+        s2 = s2 + s1 | 0;
+      } while (--n);
+      s1 %= 65521;
+      s2 %= 65521;
+    }
+    return s1 | s2 << 16 | 0;
+  };
+  var makeTable = () => {
+    const table = new Uint32Array(256 * 8);
+    let c;
+    for (let n = 0; n < 256; n++) {
+      c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+      table[n] = c;
+    }
+    for (let n = 0; n < 256; n++) {
+      c = table[n];
+      for (let k = 256; k < 256 * 8; k += 256) {
+        c = table[c & 255] ^ c >>> 8;
+        table[k + n] = c;
+      }
+    }
+    return table;
+  };
+  var crcTable = makeTable();
+  var crc32 = (crc, buf, len, pos) => {
+    const t = crcTable;
+    const end = pos + len;
+    let i = pos;
+    crc ^= -1;
+    for (const end8 = end - 7; i < end8; i += 8) {
+      crc ^= buf[i] | buf[i + 1] << 8 | buf[i + 2] << 16 | buf[i + 3] << 24;
+      crc = t[1792 + (crc & 255)] ^ t[1536 + (crc >>> 8 & 255)] ^ t[1280 + (crc >>> 16 & 255)] ^ t[1024 + (crc >>> 24)] ^ t[768 + buf[i + 4]] ^ t[512 + buf[i + 5]] ^ t[256 + buf[i + 6]] ^ t[buf[i + 7]];
+    }
+    for (; i < end; i++) crc = crc >>> 8 ^ t[(crc ^ buf[i]) & 255];
+    return crc ^ -1;
+  };
+  var MIN_MATCH = 3;
+  var MAX_MATCH = 258;
+  var MIN_LOOKAHEAD = 262;
+  var BS_NEED_MORE = 1;
+  var BS_BLOCK_DONE = 2;
+  var BS_FINISH_STARTED = 3;
+  var BS_FINISH_DONE = 4;
+  var slide_hash = (s) => {
+    let n, m;
+    let p;
+    let wsize = s.w_size;
+    n = s.hash_size;
+    p = n;
+    do {
+      m = s.head[--p];
+      s.head[p] = m >= wsize ? m - wsize : 0;
+    } while (--n);
+    n = wsize;
+    p = n;
+    do {
+      m = s.prev[--p];
+      s.prev[p] = m >= wsize ? m - wsize : 0;
+    } while (--n);
+  };
+  var HASH = (s, prev, data) => (prev << s.hash_shift ^ data) & s.hash_mask;
+  var INSERT_STRING = (s, str) => {
+    let h;
+    if (s.legacy_hash) h = s.ins_h = HASH(s, s.ins_h, s.window[str + MIN_MATCH - 1]);
+    else {
+      const w = s.window;
+      const value = w[str] | w[str + 1] << 8 | w[str + 2] << 16 | w[str + 3] << 24;
+      h = s.ins_h = Math.imul(value, 66521) + 66521 >>> 16 & s.hash_mask;
+    }
+    const hash_head = s.prev[str & s.w_mask] = s.head[h];
+    s.head[h] = str;
+    return hash_head;
+  };
+  var flush_pending = (strm) => {
+    const s = strm.state;
+    let len = s.pending;
+    if (len > strm.avail_out) len = strm.avail_out;
+    if (len === 0) return;
+    strm.output.set(s.pending_buf.subarray(s.pending_out, s.pending_out + len), strm.next_out);
+    strm.next_out += len;
+    s.pending_out += len;
+    strm.total_out += len;
+    strm.avail_out -= len;
+    s.pending -= len;
+    if (s.pending === 0) s.pending_out = 0;
+  };
+  var flush_block_only = (s, last) => {
+    _tr_flush_block(s, s.block_start >= 0 ? s.block_start : -1, s.strstart - s.block_start, last);
+    s.block_start = s.strstart;
+    flush_pending(s.strm);
+  };
+  var read_buf = (strm, buf, start, size) => {
+    let len = strm.avail_in;
+    if (len > size) len = size;
+    if (len === 0) return 0;
+    strm.avail_in -= len;
+    buf.set(strm.input.subarray(strm.next_in, strm.next_in + len), start);
+    if (strm.state.wrap === 1) strm.adler = adler32(strm.adler, buf, len, start);
+    else if (strm.state.wrap === 2) strm.adler = crc32(strm.adler, buf, len, start);
+    strm.next_in += len;
+    strm.total_in += len;
+    return len;
+  };
+  var longest_match = (s, cur_match) => {
+    let chain_length = s.max_chain_length;
+    let scan = s.strstart;
+    let match;
+    let len;
+    let best_len = s.prev_length;
+    let nice_match = s.nice_match;
+    const limit = s.strstart > s.w_size - MIN_LOOKAHEAD ? s.strstart - (s.w_size - MIN_LOOKAHEAD) : 0;
+    const _win = s.window;
+    const wmask = s.w_mask;
+    const prev = s.prev;
+    const strend = s.strstart + MAX_MATCH;
+    let scan_end1 = _win[scan + best_len - 1];
+    let scan_end = _win[scan + best_len];
+    if (s.prev_length >= s.good_match) chain_length >>= 2;
+    if (nice_match > s.lookahead) nice_match = s.lookahead;
+    do {
+      match = cur_match;
+      if (_win[match + best_len] !== scan_end || _win[match + best_len - 1] !== scan_end1 || _win[match] !== _win[scan] || _win[++match] !== _win[scan + 1]) continue;
+      scan += 2;
+      match++;
+      do
+        ;
+      while (_win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && scan < strend);
+      len = MAX_MATCH - (strend - scan);
+      scan = strend - MAX_MATCH;
+      if (len > best_len) {
+        s.match_start = cur_match;
+        best_len = len;
+        if (len >= nice_match) break;
+        scan_end1 = _win[scan + best_len - 1];
+        scan_end = _win[scan + best_len];
+      }
+    } while ((cur_match = prev[cur_match & wmask]) > limit && --chain_length !== 0);
+    if (best_len <= s.lookahead) return best_len;
+    return s.lookahead;
+  };
+  var fill_window = (s) => {
+    const _w_size = s.w_size;
+    let n, more, str;
+    do {
+      more = s.window_size - s.lookahead - s.strstart;
+      if (s.strstart >= _w_size + (_w_size - MIN_LOOKAHEAD)) {
+        s.window.set(s.window.subarray(_w_size, _w_size + _w_size - more), 0);
+        s.match_start -= _w_size;
+        s.strstart -= _w_size;
+        s.block_start -= _w_size;
+        if (s.insert > s.strstart) s.insert = s.strstart;
+        slide_hash(s);
+        more += _w_size;
+      }
+      if (s.strm.avail_in === 0) break;
+      n = read_buf(s.strm, s.window, s.strstart + s.lookahead, more);
+      s.lookahead += n;
+      if (!s.legacy_hash) {
+        if (s.lookahead + s.insert > MIN_MATCH) {
+          str = s.strstart - s.insert;
+          while (s.insert) {
+            INSERT_STRING(s, str);
+            str++;
+            s.insert--;
+            if (s.lookahead + s.insert <= MIN_MATCH) break;
+          }
+        }
+      } else if (s.lookahead + s.insert >= MIN_MATCH) {
+        str = s.strstart - s.insert;
+        s.ins_h = s.window[str];
+        s.ins_h = HASH(s, s.ins_h, s.window[str + 1]);
+        while (s.insert) {
+          INSERT_STRING(s, str);
+          str++;
+          s.insert--;
+          if (s.lookahead + s.insert < MIN_MATCH) break;
+        }
+      }
+    } while (s.lookahead < MIN_LOOKAHEAD && s.strm.avail_in !== 0);
+  };
+  var deflate_stored = (s, flush) => {
+    let min_block = s.pending_buf_size - 5 > s.w_size ? s.w_size : s.pending_buf_size - 5;
+    let len, left, have, last = 0;
+    let used = s.strm.avail_in;
+    do {
+      len = 65535;
+      have = s.bi_valid + 42 >> 3;
+      if (s.strm.avail_out < have) break;
+      have = s.strm.avail_out - have;
+      left = s.strstart - s.block_start;
+      if (len > left + s.strm.avail_in) len = left + s.strm.avail_in;
+      if (len > have) len = have;
+      if (len < min_block && (len === 0 && flush !== 4 || flush === 0 || len !== left + s.strm.avail_in)) break;
+      last = flush === 4 && len === left + s.strm.avail_in ? 1 : 0;
+      _tr_stored_block(s, 0, 0, last);
+      s.pending_buf[s.pending - 4] = len;
+      s.pending_buf[s.pending - 3] = len >> 8;
+      s.pending_buf[s.pending - 2] = ~len;
+      s.pending_buf[s.pending - 1] = ~len >> 8;
+      flush_pending(s.strm);
+      if (left) {
+        if (left > len) left = len;
+        s.strm.output.set(s.window.subarray(s.block_start, s.block_start + left), s.strm.next_out);
+        s.strm.next_out += left;
+        s.strm.avail_out -= left;
+        s.strm.total_out += left;
+        s.block_start += left;
+        len -= left;
+      }
+      if (len) {
+        read_buf(s.strm, s.strm.output, s.strm.next_out, len);
+        s.strm.next_out += len;
+        s.strm.avail_out -= len;
+        s.strm.total_out += len;
+      }
+    } while (last === 0);
+    used -= s.strm.avail_in;
+    if (used) {
+      if (used >= s.w_size) {
+        s.matches = 2;
+        s.window.set(s.strm.input.subarray(s.strm.next_in - s.w_size, s.strm.next_in), 0);
+        s.strstart = s.w_size;
+        s.insert = s.strstart;
+      } else {
+        if (s.window_size - s.strstart <= used) {
+          s.strstart -= s.w_size;
+          s.window.set(s.window.subarray(s.w_size, s.w_size + s.strstart), 0);
+          if (s.matches < 2) s.matches++;
+          if (s.insert > s.strstart) s.insert = s.strstart;
+        }
+        s.window.set(s.strm.input.subarray(s.strm.next_in - used, s.strm.next_in), s.strstart);
+        s.strstart += used;
+        s.insert += used > s.w_size - s.insert ? s.w_size - s.insert : used;
+      }
+      s.block_start = s.strstart;
+    }
+    if (s.high_water < s.strstart) s.high_water = s.strstart;
+    if (last) return BS_FINISH_DONE;
+    if (flush !== 0 && flush !== 4 && s.strm.avail_in === 0 && s.strstart === s.block_start) return BS_BLOCK_DONE;
+    have = s.window_size - s.strstart;
+    if (s.strm.avail_in > have && s.block_start >= s.w_size) {
+      s.block_start -= s.w_size;
+      s.strstart -= s.w_size;
+      s.window.set(s.window.subarray(s.w_size, s.w_size + s.strstart), 0);
+      if (s.matches < 2) s.matches++;
+      have += s.w_size;
+      if (s.insert > s.strstart) s.insert = s.strstart;
+    }
+    if (have > s.strm.avail_in) have = s.strm.avail_in;
+    if (have) {
+      read_buf(s.strm, s.window, s.strstart, have);
+      s.strstart += have;
+      s.insert += have > s.w_size - s.insert ? s.w_size - s.insert : have;
+    }
+    if (s.high_water < s.strstart) s.high_water = s.strstart;
+    have = s.bi_valid + 42 >> 3;
+    have = s.pending_buf_size - have > 65535 ? 65535 : s.pending_buf_size - have;
+    min_block = have > s.w_size ? s.w_size : have;
+    left = s.strstart - s.block_start;
+    if (left >= min_block || (left || flush === 4) && flush !== 0 && s.strm.avail_in === 0 && left <= have) {
+      len = left > have ? have : left;
+      last = flush === 4 && s.strm.avail_in === 0 && len === left ? 1 : 0;
+      _tr_stored_block(s, s.block_start, len, last);
+      s.block_start += len;
+      flush_pending(s.strm);
+    }
+    return last ? BS_FINISH_STARTED : BS_NEED_MORE;
+  };
+  var deflate_fast = (s, flush) => {
+    let hash_head;
+    let bflush;
+    for (; ; ) {
+      if (s.lookahead < MIN_LOOKAHEAD) {
+        fill_window(s);
+        if (s.lookahead < MIN_LOOKAHEAD && flush === 0) return BS_NEED_MORE;
+        if (s.lookahead === 0) break;
+      }
+      hash_head = 0;
+      if (s.lookahead >= MIN_MATCH) hash_head = INSERT_STRING(s, s.strstart);
+      if (hash_head !== 0 && s.strstart - hash_head <= s.w_size - MIN_LOOKAHEAD) s.match_length = longest_match(s, hash_head);
+      if (s.match_length >= MIN_MATCH) {
+        bflush = _tr_tally(s, s.strstart - s.match_start, s.match_length - MIN_MATCH);
+        s.lookahead -= s.match_length;
+        if (s.match_length <= s.max_lazy_match && s.lookahead >= MIN_MATCH) {
+          s.match_length--;
+          do {
+            s.strstart++;
+            hash_head = INSERT_STRING(s, s.strstart);
+          } while (--s.match_length !== 0);
+          s.strstart++;
+        } else {
+          s.strstart += s.match_length;
+          s.match_length = 0;
+          if (s.legacy_hash) {
+            s.ins_h = s.window[s.strstart];
+            s.ins_h = HASH(s, s.ins_h, s.window[s.strstart + 1]);
+          }
+        }
+      } else {
+        bflush = _tr_tally(s, 0, s.window[s.strstart]);
+        s.lookahead--;
+        s.strstart++;
+      }
+      if (bflush) {
+        flush_block_only(s, false);
+        if (s.strm.avail_out === 0) return BS_NEED_MORE;
+      }
+    }
+    s.insert = s.strstart < MIN_MATCH - 1 ? s.strstart : MIN_MATCH - 1;
+    if (flush === 4) {
+      flush_block_only(s, true);
+      if (s.strm.avail_out === 0) return BS_FINISH_STARTED;
+      return BS_FINISH_DONE;
+    }
+    if (s.sym_next) {
+      flush_block_only(s, false);
+      if (s.strm.avail_out === 0) return BS_NEED_MORE;
+    }
+    return BS_BLOCK_DONE;
+  };
+  var deflate_slow = (s, flush) => {
+    let hash_head;
+    let bflush;
+    let max_insert;
+    for (; ; ) {
+      if (s.lookahead < MIN_LOOKAHEAD) {
+        fill_window(s);
+        if (s.lookahead < MIN_LOOKAHEAD && flush === 0) return BS_NEED_MORE;
+        if (s.lookahead === 0) break;
+      }
+      hash_head = 0;
+      if (s.lookahead >= MIN_MATCH) hash_head = INSERT_STRING(s, s.strstart);
+      s.prev_length = s.match_length;
+      s.prev_match = s.match_start;
+      s.match_length = MIN_MATCH - 1;
+      if (hash_head !== 0 && s.prev_length < s.max_lazy_match && s.strstart - hash_head <= s.w_size - MIN_LOOKAHEAD) {
+        s.match_length = longest_match(s, hash_head);
+        if (s.match_length <= 5 && (s.strategy === 1 || s.match_length === MIN_MATCH && s.strstart - s.match_start > 4096)) s.match_length = MIN_MATCH - 1;
+      }
+      if (s.prev_length >= MIN_MATCH && s.match_length <= s.prev_length) {
+        max_insert = s.strstart + s.lookahead - MIN_MATCH;
+        bflush = _tr_tally(s, s.strstart - 1 - s.prev_match, s.prev_length - MIN_MATCH);
+        s.lookahead -= s.prev_length - 1;
+        s.prev_length -= 2;
+        do
+          if (++s.strstart <= max_insert) hash_head = INSERT_STRING(s, s.strstart);
+        while (--s.prev_length !== 0);
+        s.match_available = 0;
+        s.match_length = MIN_MATCH - 1;
+        s.strstart++;
+        if (bflush) {
+          flush_block_only(s, false);
+          if (s.strm.avail_out === 0) return BS_NEED_MORE;
+        }
+      } else if (s.match_available) {
+        bflush = _tr_tally(s, 0, s.window[s.strstart - 1]);
+        if (bflush)
+          flush_block_only(s, false);
+        s.strstart++;
+        s.lookahead--;
+        if (s.strm.avail_out === 0) return BS_NEED_MORE;
+      } else {
+        s.match_available = 1;
+        s.strstart++;
+        s.lookahead--;
+      }
+    }
+    if (s.match_available) {
+      bflush = _tr_tally(s, 0, s.window[s.strstart - 1]);
+      s.match_available = 0;
+    }
+    s.insert = s.strstart < MIN_MATCH - 1 ? s.strstart : MIN_MATCH - 1;
+    if (flush === 4) {
+      flush_block_only(s, true);
+      if (s.strm.avail_out === 0) return BS_FINISH_STARTED;
+      return BS_FINISH_DONE;
+    }
+    if (s.sym_next) {
+      flush_block_only(s, false);
+      if (s.strm.avail_out === 0) return BS_NEED_MORE;
+    }
+    return BS_BLOCK_DONE;
+  };
+  var Config = class {
+    constructor(good_length, max_lazy, nice_length, max_chain, func) {
+      this.good_length = good_length;
+      this.max_lazy = max_lazy;
+      this.nice_length = nice_length;
+      this.max_chain = max_chain;
+      this.func = func;
+    }
+  };
+  var configuration_table = [
+    new Config(0, 0, 0, 0, deflate_stored),
+    new Config(4, 4, 8, 4, deflate_fast),
+    new Config(4, 5, 16, 8, deflate_fast),
+    new Config(4, 6, 32, 32, deflate_fast),
+    new Config(4, 4, 16, 16, deflate_slow),
+    new Config(8, 16, 32, 32, deflate_slow),
+    new Config(8, 16, 128, 128, deflate_slow),
+    new Config(8, 32, 128, 256, deflate_slow),
+    new Config(32, 128, 258, 1024, deflate_slow),
+    new Config(32, 258, 258, 4096, deflate_slow)
+  ];
+  var lbase = new Uint16Array([
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    13,
+    15,
+    17,
+    19,
+    23,
+    27,
+    31,
+    35,
+    43,
+    51,
+    59,
+    67,
+    83,
+    99,
+    115,
+    131,
+    163,
+    195,
+    227,
+    258,
+    0,
+    0
+  ]);
+  var lext = new Uint8Array([
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    17,
+    17,
+    17,
+    17,
+    18,
+    18,
+    18,
+    18,
+    19,
+    19,
+    19,
+    19,
+    20,
+    20,
+    20,
+    20,
+    21,
+    21,
+    21,
+    21,
+    16,
+    199,
+    75
+  ]);
+  var dbase = new Uint16Array([
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    9,
+    13,
+    17,
+    25,
+    33,
+    49,
+    65,
+    97,
+    129,
+    193,
+    257,
+    385,
+    513,
+    769,
+    1025,
+    1537,
+    2049,
+    3073,
+    4097,
+    6145,
+    8193,
+    12289,
+    16385,
+    24577,
+    0,
+    0
+  ]);
+  var dext = new Uint8Array([
+    16,
+    16,
+    16,
+    16,
+    17,
+    17,
+    18,
+    18,
+    19,
+    19,
+    20,
+    20,
+    21,
+    21,
+    22,
+    22,
+    23,
+    23,
+    24,
+    24,
+    25,
+    25,
+    26,
+    26,
+    27,
+    27,
+    28,
+    28,
+    29,
+    29,
+    64,
+    64
+  ]);
+  var defaultOptions = {
+    chunkSize: 1024 * 64,
+    windowBits: 15,
+    raw: false,
+    dictionary: /* @__PURE__ */ new Uint8Array(0)
+  };
+
+  // node_modules/@applemusic-like-lyrics/lyric/dist/amll-lyric.mjs
+  var createLine = (line) => ({
+    words: [],
+    translatedLyric: "",
+    romanLyric: "",
+    isBG: false,
+    isDuet: false,
+    startTime: 0,
+    endTime: 0,
+    ...line
+  });
+  var createWord = (word) => ({
+    startTime: 0,
+    endTime: 0,
+    word: "",
+    ...word
+  });
+  var parseTimestampParts = (minStr, secStr, msStr = "") => parseInt(minStr, 10) * 6e4 + parseInt(secStr, 10) * 1e3 + parseInt(`${msStr}000`.slice(0, 3), 10);
+  var MAX_LRC_TIMESTAMP = parseTimestampParts("999", "59", "999");
+  var KEY_1 = new TextEncoder().encode("!@#)(*$%");
+  var KEY_2 = new TextEncoder().encode("123ZXC!@");
+  var KEY_3 = new TextEncoder().encode("!@#)(NHL");
+  var S_BOXES = [
+    [
+      14,
+      4,
+      13,
+      1,
+      2,
+      15,
+      11,
+      8,
+      3,
+      10,
+      6,
+      12,
+      5,
+      9,
+      0,
+      7,
+      0,
+      15,
+      7,
+      4,
+      14,
+      2,
+      13,
+      1,
+      10,
+      6,
+      12,
+      11,
+      9,
+      5,
+      3,
+      8,
+      4,
+      1,
+      14,
+      8,
+      13,
+      6,
+      2,
+      11,
+      15,
+      12,
+      9,
+      7,
+      3,
+      10,
+      5,
+      0,
+      15,
+      12,
+      8,
+      2,
+      4,
+      9,
+      1,
+      7,
+      5,
+      11,
+      3,
+      14,
+      10,
+      0,
+      6,
+      13
+    ],
+    [
+      15,
+      1,
+      8,
+      14,
+      6,
+      11,
+      3,
+      4,
+      9,
+      7,
+      2,
+      13,
+      12,
+      0,
+      5,
+      10,
+      3,
+      13,
+      4,
+      7,
+      15,
+      2,
+      8,
+      15,
+      12,
+      0,
+      1,
+      10,
+      6,
+      9,
+      11,
+      5,
+      0,
+      14,
+      7,
+      11,
+      10,
+      4,
+      13,
+      1,
+      5,
+      8,
+      12,
+      6,
+      9,
+      3,
+      2,
+      15,
+      13,
+      8,
+      10,
+      1,
+      3,
+      15,
+      4,
+      2,
+      11,
+      6,
+      7,
+      12,
+      0,
+      5,
+      14,
+      9
+    ],
+    [
+      10,
+      0,
+      9,
+      14,
+      6,
+      3,
+      15,
+      5,
+      1,
+      13,
+      12,
+      7,
+      11,
+      4,
+      2,
+      8,
+      13,
+      7,
+      0,
+      9,
+      3,
+      4,
+      6,
+      10,
+      2,
+      8,
+      5,
+      14,
+      12,
+      11,
+      15,
+      1,
+      13,
+      6,
+      4,
+      9,
+      8,
+      15,
+      3,
+      0,
+      11,
+      1,
+      2,
+      12,
+      5,
+      10,
+      14,
+      7,
+      1,
+      10,
+      13,
+      0,
+      6,
+      9,
+      8,
+      7,
+      4,
+      15,
+      14,
+      3,
+      11,
+      5,
+      2,
+      12
+    ],
+    [
+      7,
+      13,
+      14,
+      3,
+      0,
+      6,
+      9,
+      10,
+      1,
+      2,
+      8,
+      5,
+      11,
+      12,
+      4,
+      15,
+      13,
+      8,
+      11,
+      5,
+      6,
+      15,
+      0,
+      3,
+      4,
+      7,
+      2,
+      12,
+      1,
+      10,
+      14,
+      9,
+      10,
+      6,
+      9,
+      0,
+      12,
+      11,
+      7,
+      13,
+      15,
+      1,
+      3,
+      14,
+      5,
+      2,
+      8,
+      4,
+      3,
+      15,
+      0,
+      6,
+      10,
+      10,
+      13,
+      8,
+      9,
+      4,
+      5,
+      11,
+      12,
+      7,
+      2,
+      14
+    ],
+    [
+      2,
+      12,
+      4,
+      1,
+      7,
+      10,
+      11,
+      6,
+      8,
+      5,
+      3,
+      15,
+      13,
+      0,
+      14,
+      9,
+      14,
+      11,
+      2,
+      12,
+      4,
+      7,
+      13,
+      1,
+      5,
+      0,
+      15,
+      10,
+      3,
+      9,
+      8,
+      6,
+      4,
+      2,
+      1,
+      11,
+      10,
+      13,
+      7,
+      8,
+      15,
+      9,
+      12,
+      5,
+      6,
+      3,
+      0,
+      14,
+      11,
+      8,
+      12,
+      7,
+      1,
+      14,
+      2,
+      13,
+      6,
+      15,
+      0,
+      9,
+      10,
+      4,
+      5,
+      3
+    ],
+    [
+      12,
+      1,
+      10,
+      15,
+      9,
+      2,
+      6,
+      8,
+      0,
+      13,
+      3,
+      4,
+      14,
+      7,
+      5,
+      11,
+      10,
+      15,
+      4,
+      2,
+      7,
+      12,
+      9,
+      5,
+      6,
+      1,
+      13,
+      14,
+      0,
+      11,
+      3,
+      8,
+      9,
+      14,
+      15,
+      5,
+      2,
+      8,
+      12,
+      3,
+      7,
+      0,
+      4,
+      10,
+      1,
+      13,
+      11,
+      6,
+      4,
+      3,
+      2,
+      12,
+      9,
+      5,
+      15,
+      10,
+      11,
+      14,
+      1,
+      7,
+      6,
+      0,
+      8,
+      13
+    ],
+    [
+      4,
+      11,
+      2,
+      14,
+      15,
+      0,
+      8,
+      13,
+      3,
+      12,
+      9,
+      7,
+      5,
+      10,
+      6,
+      1,
+      13,
+      0,
+      11,
+      7,
+      4,
+      9,
+      1,
+      10,
+      14,
+      3,
+      5,
+      12,
+      2,
+      15,
+      8,
+      6,
+      1,
+      4,
+      11,
+      13,
+      12,
+      3,
+      7,
+      14,
+      10,
+      15,
+      6,
+      8,
+      0,
+      5,
+      9,
+      2,
+      6,
+      11,
+      13,
+      8,
+      1,
+      4,
+      10,
+      7,
+      9,
+      5,
+      0,
+      15,
+      14,
+      2,
+      3,
+      12
+    ],
+    [
+      13,
+      2,
+      8,
+      4,
+      6,
+      15,
+      11,
+      1,
+      10,
+      9,
+      3,
+      14,
+      5,
+      0,
+      12,
+      7,
+      1,
+      15,
+      13,
+      8,
+      10,
+      3,
+      7,
+      4,
+      12,
+      5,
+      6,
+      11,
+      0,
+      14,
+      9,
+      2,
+      7,
+      11,
+      4,
+      1,
+      9,
+      12,
+      14,
+      2,
+      0,
+      6,
+      10,
+      13,
+      15,
+      3,
+      5,
+      8,
+      2,
+      1,
+      14,
+      7,
+      4,
+      10,
+      8,
+      13,
+      15,
+      12,
+      9,
+      0,
+      3,
+      5,
+      6,
+      11
+    ]
+  ];
+  var P_BOX = [
+    16,
+    7,
+    20,
+    21,
+    29,
+    12,
+    28,
+    17,
+    1,
+    15,
+    23,
+    26,
+    5,
+    18,
+    31,
+    10,
+    2,
+    8,
+    24,
+    14,
+    32,
+    27,
+    3,
+    9,
+    19,
+    13,
+    30,
+    6,
+    22,
+    11,
+    4,
+    25
+  ];
+  var E_BOX_TABLE = [
+    32,
+    1,
+    2,
+    3,
+    4,
+    5,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    28,
+    29,
+    30,
+    31,
+    32,
+    1
+  ];
+  var KEY_RND_SHIFT = [
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1
+  ];
+  var KEY_PERM_C = [
+    56,
+    48,
+    40,
+    32,
+    24,
+    16,
+    8,
+    0,
+    57,
+    49,
+    41,
+    33,
+    25,
+    17,
+    9,
+    1,
+    58,
+    50,
+    42,
+    34,
+    26,
+    18,
+    10,
+    2,
+    59,
+    51,
+    43,
+    35
+  ];
+  var KEY_PERM_D = [
+    62,
+    54,
+    46,
+    38,
+    30,
+    22,
+    14,
+    6,
+    61,
+    53,
+    45,
+    37,
+    29,
+    21,
+    13,
+    5,
+    60,
+    52,
+    44,
+    36,
+    28,
+    20,
+    12,
+    4,
+    27,
+    19,
+    11,
+    3
+  ];
+  var KEY_COMPRESSION = [
+    13,
+    16,
+    10,
+    23,
+    0,
+    4,
+    2,
+    27,
+    14,
+    5,
+    20,
+    9,
+    22,
+    18,
+    11,
+    3,
+    25,
+    7,
+    15,
+    6,
+    26,
+    19,
+    12,
+    1,
+    40,
+    51,
+    30,
+    36,
+    46,
+    54,
+    29,
+    39,
+    50,
+    44,
+    32,
+    47,
+    43,
+    48,
+    38,
+    55,
+    33,
+    52,
+    45,
+    41,
+    49,
+    35,
+    28,
+    31
+  ];
+  function permuteFromKeyBytes(key, table) {
+    let output = 0n;
+    let currentBitMask = 1n << BigInt(table.length - 1);
+    for (let i = 0; i < table.length; i++) {
+      const pos = table[i];
+      const wordIndex = pos >> 5;
+      const bitInWord = pos & 31;
+      const byteInWord = bitInWord >> 3;
+      const bitInByte = bitInWord & 7;
+      if (key[wordIndex * 4 + 3 - byteInWord] >> 7 - bitInByte & 1) output |= currentBitMask;
+      currentBitMask >>= 1n;
+    }
+    return output;
+  }
+  function rotateLeft28Bit(value, amount) {
+    const BITS_28_MASK = 4294967280n;
+    const val = value & BITS_28_MASK;
+    return (val << BigInt(amount) | val >> BigInt(28 - amount)) & BITS_28_MASK;
+  }
+  function keySchedule(key, mode) {
+    const schedule = /* @__PURE__ */ new Int32Array(32);
+    const c0 = permuteFromKeyBytes(key, KEY_PERM_C);
+    const d0 = permuteFromKeyBytes(key, KEY_PERM_D);
+    let c = c0 << 4n;
+    let d = d0 << 4n;
+    for (let i = 0; i < 16; i++) {
+      const shift = KEY_RND_SHIFT[i];
+      c = rotateLeft28Bit(c, shift);
+      d = rotateLeft28Bit(d, shift);
+      const toGen = mode === 1 ? 15 - i : i;
+      let subkey48bit = 0n;
+      for (let k = 0; k < KEY_COMPRESSION.length; k++) {
+        const pos = KEY_COMPRESSION[k];
+        if ((pos < 28 ? c >> BigInt(31 - pos) & 1n : d >> BigInt(31 - (pos - 27)) & 1n) === 1n) subkey48bit |= 1n << BigInt(47 - k);
+      }
+      const b5 = Number(subkey48bit >> 40n & 255n);
+      const b4 = Number(subkey48bit >> 32n & 255n);
+      const b3 = Number(subkey48bit >> 24n & 255n);
+      const high24 = b5 << 16 | b4 << 8 | b3;
+      const b2 = Number(subkey48bit >> 16n & 255n);
+      const b1 = Number(subkey48bit >> 8n & 255n);
+      const b0 = Number(subkey48bit & 255n);
+      const low24 = b2 << 16 | b1 << 8 | b0;
+      schedule[toGen * 2] = high24;
+      schedule[toGen * 2 + 1] = low24;
+    }
+    return schedule;
+  }
+  var IP_RULE = [
+    34,
+    42,
+    50,
+    58,
+    2,
+    10,
+    18,
+    26,
+    36,
+    44,
+    52,
+    60,
+    4,
+    12,
+    20,
+    28,
+    38,
+    46,
+    54,
+    62,
+    6,
+    14,
+    22,
+    30,
+    40,
+    48,
+    56,
+    64,
+    8,
+    16,
+    24,
+    32,
+    33,
+    41,
+    49,
+    57,
+    1,
+    9,
+    17,
+    25,
+    35,
+    43,
+    51,
+    59,
+    3,
+    11,
+    19,
+    27,
+    37,
+    45,
+    53,
+    61,
+    5,
+    13,
+    21,
+    29,
+    39,
+    47,
+    55,
+    63,
+    7,
+    15,
+    23,
+    31
+  ];
+  var INV_IP_RULE = [
+    37,
+    5,
+    45,
+    13,
+    53,
+    21,
+    61,
+    29,
+    38,
+    6,
+    46,
+    14,
+    54,
+    22,
+    62,
+    30,
+    39,
+    7,
+    47,
+    15,
+    55,
+    23,
+    63,
+    31,
+    40,
+    8,
+    48,
+    16,
+    56,
+    24,
+    64,
+    32,
+    33,
+    1,
+    41,
+    9,
+    49,
+    17,
+    57,
+    25,
+    34,
+    2,
+    42,
+    10,
+    50,
+    18,
+    58,
+    26,
+    35,
+    3,
+    43,
+    11,
+    51,
+    19,
+    59,
+    27,
+    36,
+    4,
+    44,
+    12,
+    52,
+    20,
+    60,
+    28
+  ];
+  var IP_LEFT_TABLE = /* @__PURE__ */ new Int32Array(2048);
+  var IP_RIGHT_TABLE = /* @__PURE__ */ new Int32Array(2048);
+  var INV_IP_LEFT_TABLE = /* @__PURE__ */ new Int32Array(2048);
+  var INV_IP_RIGHT_TABLE = /* @__PURE__ */ new Int32Array(2048);
+  function generatePermutationTables() {
+    const applyPermutation = (input, rule) => {
+      let output = 0n;
+      for (let i = 0; i < 64; i++) {
+        const srcBit1Based = rule[i];
+        if (input >> BigInt(64 - srcBit1Based) & 1n) output |= 1n << BigInt(63 - i);
+      }
+      return output;
+    };
+    for (let bytePos = 0; bytePos < 8; bytePos++) for (let byteVal = 0; byteVal < 256; byteVal++) {
+      const permuted = applyPermutation(BigInt(byteVal) << BigInt(56 - bytePos * 8), IP_RULE);
+      const idx = bytePos << 8 | byteVal;
+      IP_LEFT_TABLE[idx] = Number(permuted >> 32n & 4294967295n);
+      IP_RIGHT_TABLE[idx] = Number(permuted & 4294967295n);
+    }
+    for (let blockPos = 0; blockPos < 8; blockPos++) for (let blockVal = 0; blockVal < 256; blockVal++) {
+      const permuted = applyPermutation(BigInt(blockVal) << BigInt(56 - blockPos * 8), INV_IP_RULE);
+      const idx = blockPos << 8 | blockVal;
+      INV_IP_LEFT_TABLE[idx] = Number(permuted >> 32n & 4294967295n);
+      INV_IP_RIGHT_TABLE[idx] = Number(permuted & 4294967295n);
+    }
+  }
+  generatePermutationTables();
+  function calculateSboxIndex(a) {
+    return a & 32 | (a & 31) >> 1 | (a & 1) << 4;
+  }
+  function applyQqPboxPermutation(input) {
+    let output = 0;
+    for (let i = 0; i < 32; i++) {
+      const sourceBit1Based = P_BOX[i];
+      const destBitMask = 1 << 31 - i;
+      if ((input & 1 << 32 - sourceBit1Based) !== 0) output |= destBitMask;
+    }
+    return output;
+  }
+  var SP_TABLE = /* @__PURE__ */ new Int32Array(512);
+  function generateSpTables() {
+    for (let sBoxIdx = 0; sBoxIdx < 8; sBoxIdx++) for (let sBoxInput = 0; sBoxInput < 64; sBoxInput++) {
+      const sBoxIndex = calculateSboxIndex(sBoxInput);
+      const prePBoxVal = S_BOXES[sBoxIdx][sBoxIndex] << 28 - sBoxIdx * 4;
+      SP_TABLE[sBoxIdx << 6 | sBoxInput] = applyQqPboxPermutation(prePBoxVal);
+    }
+  }
+  generateSpTables();
+  var EBOX_HIGH_TABLE = /* @__PURE__ */ new Int32Array(1024);
+  var EBOX_LOW_TABLE = /* @__PURE__ */ new Int32Array(1024);
+  function generateEBoxTables() {
+    for (let chunkIdx = 0; chunkIdx < 4; chunkIdx++) {
+      const shiftIn32 = (3 - chunkIdx) * 8;
+      for (let byteVal = 0; byteVal < 256; byteVal++) {
+        let high24 = 0;
+        let low24 = 0;
+        const input = byteVal << shiftIn32;
+        for (let i = 0; i < 24; i++) if (input >>> 32 - E_BOX_TABLE[i] & 1) high24 |= 1 << 23 - i;
+        for (let i = 24; i < 48; i++) if (input >>> 32 - E_BOX_TABLE[i] & 1) low24 |= 1 << 47 - i;
+        const tableIdx = chunkIdx << 8 | byteVal;
+        EBOX_HIGH_TABLE[tableIdx] = high24;
+        EBOX_LOW_TABLE[tableIdx] = low24;
+      }
+    }
+  }
+  generateEBoxTables();
+  function fFunction(state, keyHigh24, keyLow24) {
+    const b0 = state >>> 24 & 255;
+    const b1 = state >>> 16 & 255;
+    const b2 = state >>> 8 & 255;
+    const b3 = state & 255;
+    const eboxHigh24 = EBOX_HIGH_TABLE[b0] | EBOX_HIGH_TABLE[256 | b1] | EBOX_HIGH_TABLE[512 | b2] | EBOX_HIGH_TABLE[768 | b3];
+    const eboxLow24 = EBOX_LOW_TABLE[b0] | EBOX_LOW_TABLE[256 | b1] | EBOX_LOW_TABLE[512 | b2] | EBOX_LOW_TABLE[768 | b3];
+    const xorHigh24 = eboxHigh24 ^ keyHigh24;
+    const xorLow24 = eboxLow24 ^ keyLow24;
+    return SP_TABLE[xorHigh24 >>> 18 & 63] | SP_TABLE[64 | xorHigh24 >>> 12 & 63] | SP_TABLE[128 | xorHigh24 >>> 6 & 63] | SP_TABLE[192 | xorHigh24 & 63] | SP_TABLE[256 | xorLow24 >>> 18 & 63] | SP_TABLE[320 | xorLow24 >>> 12 & 63] | SP_TABLE[384 | xorLow24 >>> 6 & 63] | SP_TABLE[448 | xorLow24 & 63];
+  }
+  function desCrypt(input, output, keySchedule2) {
+    let left = 0;
+    let right = 0;
+    for (let i = 0; i < 8; i++) {
+      const idx = i << 8 | input[i];
+      left |= IP_LEFT_TABLE[idx];
+      right |= IP_RIGHT_TABLE[idx];
+    }
+    for (let i = 0; i < 15; i++) {
+      const temp = right;
+      right = (left ^ fFunction(right, keySchedule2[i * 2], keySchedule2[i * 2 + 1])) >>> 0;
+      left = temp;
+    }
+    left = (left ^ fFunction(right, keySchedule2[30], keySchedule2[31])) >>> 0;
+    let outLeft = 0;
+    let outRight = 0;
+    for (let i = 0; i < 4; i++) {
+      const idxL = i << 8 | left >>> 24 - i * 8 & 255;
+      outLeft |= INV_IP_LEFT_TABLE[idxL];
+      outRight |= INV_IP_RIGHT_TABLE[idxL];
+      const idxR = i + 4 << 8 | right >>> 24 - i * 8 & 255;
+      outLeft |= INV_IP_LEFT_TABLE[idxR];
+      outRight |= INV_IP_RIGHT_TABLE[idxR];
+    }
+    output[0] = outLeft >>> 24 & 255;
+    output[1] = outLeft >>> 16 & 255;
+    output[2] = outLeft >>> 8 & 255;
+    output[3] = outLeft & 255;
+    output[4] = outRight >>> 24 & 255;
+    output[5] = outRight >>> 16 & 255;
+    output[6] = outRight >>> 8 & 255;
+    output[7] = outRight & 255;
+  }
+  var QqMusicCodec = class {
+    encryptSchedule;
+    decryptSchedule;
+    constructor() {
+      this.decryptSchedule = [
+        keySchedule(KEY_3, 1),
+        keySchedule(KEY_2, 0),
+        keySchedule(KEY_1, 1)
+      ];
+      this.encryptSchedule = [
+        keySchedule(KEY_1, 0),
+        keySchedule(KEY_2, 1),
+        keySchedule(KEY_3, 0)
+      ];
+    }
+    /**
+    * 解密一个8字节的数据块。
+    */
+    decryptBlock(input, output) {
+      const temp1 = /* @__PURE__ */ new Uint8Array(8);
+      const temp2 = /* @__PURE__ */ new Uint8Array(8);
+      desCrypt(input, temp1, this.decryptSchedule[0]);
+      desCrypt(temp1, temp2, this.decryptSchedule[1]);
+      desCrypt(temp2, output, this.decryptSchedule[2]);
+    }
+    /**
+    * 加密一个8字节的数据块。
+    */
+    encryptBlock(input, output) {
+      const temp1 = /* @__PURE__ */ new Uint8Array(8);
+      const temp2 = /* @__PURE__ */ new Uint8Array(8);
+      desCrypt(input, temp1, this.encryptSchedule[0]);
+      desCrypt(temp1, temp2, this.encryptSchedule[1]);
+      desCrypt(temp2, output, this.encryptSchedule[2]);
+    }
+  };
+  var CODEC = new QqMusicCodec();
+  function joinWords(words) {
+    return words.map((word) => word.word).join("");
+  }
+  function isWordSyncLyric(words, startTime) {
+    if (words.length === 0) return false;
+    if (words.length > 1) return true;
+    return words[0].startTime !== startTime;
+  }
+  var BG_PAREN_BEGIN = /^[(（]/;
+  var BG_PAREN_END = /[）)]$/;
+  function isBackgroundVocalText(text) {
+    return text.length > 2 && BG_PAREN_BEGIN.test(text) && BG_PAREN_END.test(text);
+  }
+  function trimBackgroundVocalParentheses(words) {
+    if (words.length === 0) return;
+    words[0].word = words[0].word.slice(1);
+    const lastWord = words[words.length - 1];
+    lastWord.word = lastWord.word.slice(0, -1);
+  }
+  var LRC_METADATA_REGEX = /^\[\s*(?<key>[a-zA-Z]+)\s*:\s*(?<value>.*?)\s*\]$/;
+  function parseLrcMetadataLine(line) {
+    const match = line.match(LRC_METADATA_REGEX);
+    if (!match?.groups) return null;
+    const key = match.groups.key.toLowerCase();
+    const value = match.groups.value.trim();
+    if (!value) return null;
+    return [[key, [value]]];
+  }
+  function mergeMetadata(target, source) {
+    for (const [key, values] of source) {
+      const existing = target.find(([targetKey]) => targetKey === key);
+      if (!existing) {
+        target.push([key, [...values]]);
+        continue;
+      }
+      for (const value of values) if (!existing[1].includes(value)) existing[1].push(value);
+    }
+  }
+  var LRC_MODE_FEATURES = {
+    plain: {
+      wordLevel: false,
+      inlineAuxiliary: true
+    },
+    enhanced: {
+      wordLevel: true,
+      inlineAuxiliary: false
+    },
+    spl: {
+      wordLevel: true,
+      inlineAuxiliary: false
+    }
+  };
+  var COMMENT_PREFIXES = ["#", "//"];
+  var LrcParser = class LrcParser2 {
+    mode;
+    /**
+    * 匹配行内所有的逐字时间戳
+    *
+    * 例如 `<05:21.22>` 或 `[05:23.22]`，`[00:13]` 这样省略毫秒段的写法同样算数，省略时视作 `0`。
+    * 秒与毫秒之间本应使用半角句号，这里也接受半角冒号，以兼容不规范的既有歌词文件
+    */
+    static WORD_TIMESTAMP_REGEX = /(?:\[|<)(?<min>\d{1,3}):(?<sec>\d{1,2})(?:[:.](?<ms>\d{1,6}))?(?:\]|>)/g;
+    constructor(options) {
+      this.mode = options?.mode ?? "spl";
+    }
+    /**
+    * 解析 LRC 家族歌词
+    * @param text 歌词文本
+    * @returns 解析结果
+    */
+    parse(text) {
+      const metadata = [];
+      const allParsedLines = [];
+      const state = {
+        lastMainLines: [],
+        mainLinesByStartTime: /* @__PURE__ */ new Map(),
+        translations: /* @__PURE__ */ new Map()
+      };
+      for (const rawLine of text.split(/\r?\n/)) {
+        const trimmedLine = rawLine.trim();
+        if (!trimmedLine) continue;
+        if (COMMENT_PREFIXES.some((prefix) => trimmedLine.startsWith(prefix))) continue;
+        const parsedMeta = parseLrcMetadataLine(trimmedLine);
+        if (parsedMeta) {
+          mergeMetadata(metadata, parsedMeta);
+          continue;
+        }
+        const tokens = this.tokenizeLine(trimmedLine);
+        if (tokens.every((t) => t.type === "text")) {
+          this.appendTranslation(trimmedLine, [], state);
+          continue;
+        }
+        const features = this.getLineFeatures(tokens);
+        if (features.text.trim() === "") {
+          this.appendExplicitEndTime(tokens, state.lastMainLines);
+          continue;
+        }
+        const newLines = features.isWordSync ? this.parseWordSyncLine(tokens, features, state) : this.parsePlainLines(tokens, features, state);
+        if (newLines.length > 0) {
+          this.applyBackgroundVocal(newLines, features.isBG);
+          allParsedLines.push(...newLines);
+          state.lastMainLines = newLines;
+          for (const line of newLines) if (!state.mainLinesByStartTime.has(line.startTime)) state.mainLinesByStartTime.set(line.startTime, line);
+        }
+      }
+      return {
+        metadata,
+        lines: this.expandTranslations(this.finalizeLyricLines(allParsedLines), state.translations)
+      };
+    }
+    /**
+    * 语法分析器
+    */
+    tokenizeLine(line) {
+      const tokens = [];
+      let lastIndex = 0;
+      for (const match of line.matchAll(LrcParser2.WORD_TIMESTAMP_REGEX)) {
+        if (!match.groups) continue;
+        const matchIndex = match.index ?? 0;
+        const textBefore = line.substring(lastIndex, matchIndex);
+        if (textBefore) tokens.push({
+          type: "text",
+          val: textBefore
+        });
+        const time = parseTimestampParts(match.groups.min, match.groups.sec, match.groups.ms);
+        tokens.push({
+          type: "time",
+          val: time
+        });
+        lastIndex = matchIndex + match[0].length;
+      }
+      const textAfter = line.substring(lastIndex);
+      if (textAfter) tokens.push({
+        type: "text",
+        val: textAfter
+      });
+      return tokens;
+    }
+    getLineFeatures(tokens) {
+      const firstTextIndex = tokens.findIndex((t) => t.type === "text");
+      let isWordSync = false;
+      if (firstTextIndex > 0) {
+        for (let i = firstTextIndex + 1; i < tokens.length; i++) if (tokens[i].type === "time") {
+          isWordSync = true;
+          break;
+        }
+      }
+      const text = tokens.filter((t) => t.type === "text").map((t) => t.val).join("");
+      return {
+        firstTextIndex,
+        isWordSync,
+        isBG: isBackgroundVocalText(text),
+        text
+      };
+    }
+    /**
+    * 把整行被圆括号包裹的歌词行标记为背景人声，并去掉最外层的括号
+    *
+    * 与 YRC、QRC 的做法一致，只按整行是否被括号包裹判断。
+    * 多个背景人声行各自独立处理，不做归并或配对
+    * @param lines 已解析出来的歌词行
+    * @param isBG 该行是否为背景人声行
+    */
+    applyBackgroundVocal(lines, isBG) {
+      if (!isBG) return;
+      for (const line of lines) {
+        line.isBG = true;
+        trimBackgroundVocalParentheses(line.words);
+      }
+    }
+    /**
+    * 尝试将一段文本记录为已出现过的某（组）歌词行的翻译
+    *
+    * 时间信息必须一致才会认为是翻译，否则视为独立的歌词行
+    * @returns 是否成功记录为翻译
+    */
+    appendTranslation(text, baseTimes, state) {
+      if (text.trim() === "") return false;
+      const targets = baseTimes.length === 0 ? state.lastMainLines : this.matchLinesByTime(baseTimes, state.mainLinesByStartTime);
+      if (!targets || targets.length === 0) return false;
+      for (const line of targets) {
+        const texts = state.translations.get(line);
+        if (texts) texts.push(text);
+        else state.translations.set(line, [text]);
+      }
+      return true;
+    }
+    /**
+    * 按时间戳找出与之对应的歌词行
+    *
+    * 翻译行可以不紧挨着主歌词行，所以在全部已出现的主歌词行里按开始时间查找。
+    * 重复行写法的翻译需要每个时间戳都能找到宿主，只要有一个落空就不算翻译
+    * @returns 对应的歌词行，时间信息不一致时为 `null`
+    */
+    matchLinesByTime(baseTimes, mainLinesByStartTime) {
+      const targets = [];
+      for (const baseTime of baseTimes) {
+        const line = mainLinesByStartTime.get(baseTime);
+        if (!line) return null;
+        targets.push(line);
+      }
+      return targets;
+    }
+    /**
+    * 将一行只有时间戳的歌词行作为上一（组）歌词行的显式结束时间
+    *
+    * 与行内写法 `文本[结束时间]` 一致，取该行最后一个时间戳作为结束时间。
+    * 上一（组）歌词行不存在、已经有结束时间，或该时间戳不晚于其开始时间时，整行被忽略
+    *
+    * 重复行写法（`[t1][t2]文本`）会产生多条内容相同的歌词行，
+    * 此时这个结束时间应该归属哪一条存在语义模糊：
+    * 给最早的一条会让组内各行的结束时间不一致，给所有行又会造成时间区间相互重叠，
+    * 格式本身没有说明哪种解读正确。这里选择只标记最后一条（即时间上最近一次出现）的行，
+    * 组内其余行仍交给后续的推导逻辑决定结束时间
+    */
+    appendExplicitEndTime(tokens, lastMainLines) {
+      const lastTimeToken = tokens.findLast((token) => token.type === "time");
+      const lastLine = lastMainLines[lastMainLines.length - 1];
+      if (!lastTimeToken || !lastLine) return;
+      const endTime = lastTimeToken.val;
+      if (lastLine.endTime !== -1 || endTime <= lastLine.startTime) return;
+      lastLine.endTime = endTime;
+    }
+    parsePlainLines(tokens, features, state) {
+      const baseTimes = [];
+      const endIndex = features.firstTextIndex !== -1 ? features.firstTextIndex : tokens.length;
+      for (let i = 0; i < endIndex; i++) {
+        const token = tokens[i];
+        if (token.type === "time" && !baseTimes.includes(token.val)) baseTimes.push(token.val);
+      }
+      if (!features.isBG && this.appendTranslation(features.text, baseTimes, state)) return [];
+      return baseTimes.map((baseTime) => createLine({
+        startTime: baseTime,
+        endTime: -1,
+        words: [createWord({
+          word: features.text,
+          startTime: baseTime,
+          endTime: -1
+        })]
+      }));
+    }
+    parseWordSyncLine(tokens, features, state) {
+      const firstToken = tokens[0];
+      const delayToken = tokens[features.firstTextIndex - 1];
+      if (firstToken?.type !== "time" || delayToken?.type !== "time") return [];
+      const baseTime = firstToken.val;
+      if (!features.isBG && this.appendTranslation(features.text, [baseTime], state)) return [];
+      const syllableStartTimeInitial = delayToken.val;
+      let explicitEnd;
+      const syllables = [];
+      let currentText = "";
+      let syllableStartTime = syllableStartTimeInitial;
+      const pushSyllable = (text, start, end) => {
+        syllables.push(createWord({
+          word: text,
+          startTime: start,
+          endTime: end
+        }));
+      };
+      for (let i = features.firstTextIndex; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.type === "text") currentText += tok.val;
+        else if (tok.type === "time") {
+          const nextTime = tok.val;
+          if (currentText !== "") {
+            pushSyllable(currentText, syllableStartTime, nextTime);
+            currentText = "";
+          }
+          syllableStartTime = nextTime;
+          if (i === tokens.length - 1) explicitEnd = nextTime;
+        }
+      }
+      if (currentText !== "") pushSyllable(currentText, syllableStartTime, -1);
+      return [createLine({
+        startTime: baseTime,
+        endTime: explicitEnd ?? -1,
+        words: isWordSyncLyric(syllables, baseTime) ? syllables : [createWord({
+          word: features.text,
+          startTime: baseTime,
+          endTime: -1
+        })]
+      })];
+    }
+    finalizeLyricLines(allParsedLines) {
+      allParsedLines.sort((a, b) => a.startTime - b.startTime);
+      this.resolveEndTimes(allParsedLines);
+      if (!LRC_MODE_FEATURES[this.mode].wordLevel) this.stripWordTimings(allParsedLines);
+      return allParsedLines;
+    }
+    /**
+    * 决定所有尚未推导的时间，逐行歌词取下一行的开始时间，逐字歌词还会收尾最后一个音节
+    */
+    resolveEndTimes(allParsedLines) {
+      for (let i = 0; i < allParsedLines.length; i++) {
+        const line = allParsedLines[i];
+        const isLastLine = i === allParsedLines.length - 1;
+        if (line.endTime === -1) {
+          if (isLastLine && !isWordSyncLyric(line.words, line.startTime)) line.endTime = MAX_LRC_TIMESTAMP;
+          else if (!isLastLine) line.endTime = allParsedLines[i + 1].startTime;
+        }
+        const words = line.words;
+        if (words.length > 0) for (let j = 0; j < words.length; j++) {
+          const word = words[j];
+          if (word.endTime !== -1) continue;
+          if (j + 1 < words.length) word.endTime = words[j + 1].startTime;
+          else if (isLastLine && line.endTime === -1) {
+            word.endTime = word.startTime + 1e3;
+            line.endTime = word.endTime;
+          } else word.endTime = line.endTime;
+        }
+      }
+    }
+    /**
+    * 普通 LRC 模式丢弃逐字时间戳，只留下覆盖整行的单个音节
+    */
+    stripWordTimings(allParsedLines) {
+      for (const line of allParsedLines) {
+        if (line.words.length <= 1) continue;
+        line.words = [createWord({
+          word: joinWords(line.words),
+          startTime: line.startTime,
+          endTime: line.endTime
+        })];
+      }
+    }
+    /**
+    * 将翻译展开成与主歌词行同时开始、同时结束的独立歌词行
+    */
+    expandTranslations(lines, translations) {
+      if (translations.size === 0) return lines;
+      const result = [];
+      for (const line of lines) {
+        result.push(line);
+        for (const text of translations.get(line) ?? []) result.push(createLine({
+          startTime: line.startTime,
+          endTime: line.endTime,
+          words: [createWord({
+            word: text,
+            startTime: line.startTime,
+            endTime: line.endTime
+          })]
+        }));
+      }
+      return result;
+    }
+  };
+  function parseLrcLike(text, options) {
+    return new LrcParser(options).parse(text);
+  }
+  function parseLrc(lrc) {
+    return parseLrcLike(lrc).lines;
+  }
+  var beginParenPattern = /^[（(]/;
+  var endParenPattern = /[）)]$/;
+  function checkIsBG(words) {
+    return words.length > 0 && beginParenPattern.test(words[0].word) && endParenPattern.test(words[words.length - 1].word);
+  }
+  function trimBGParentheses(words) {
+    words[0].word = words[0].word.slice(1);
+    words[words.length - 1].word = words[words.length - 1].word.slice(0, -1);
+  }
+  function parseYrc(yrc) {
+    const wordPattern = /^(.*?)\((\d+),(\d+),0\)/;
+    const linePattern = /^\[(\d+),(\d+)\]/;
+    return yrc.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0).map((lineStr) => {
+      const lineMatch = lineStr.match(linePattern);
+      if (!lineMatch) return null;
+      const [linePrefix, lineStartStr, lineDurStr] = lineMatch;
+      const lineStart = Number(lineStartStr);
+      const lineDuration = Number(lineDurStr);
+      const words = [];
+      let lineContent = lineStr.slice(linePrefix.length).trim();
+      if (!lineContent) return null;
+      let lastStart = -1;
+      let lastEnd = -1;
+      while (true) {
+        const wordMatch = lineContent.match(wordPattern);
+        if (!wordMatch) break;
+        const [fullMatch, lastText, wordStartStr, wordDurStr] = wordMatch;
+        if (lastText && lastStart !== -1) words.push(createWord({
+          word: lastText,
+          startTime: lastStart,
+          endTime: lastEnd
+        }));
+        const wordStart = Number(wordStartStr);
+        const wordEnd = wordStart + Number(wordDurStr);
+        [lastStart, lastEnd] = [wordStart, wordEnd];
+        lineContent = lineContent.slice(fullMatch.length);
+      }
+      if (lastStart !== -1 && lineContent) words.push(createWord({
+        word: lineContent,
+        startTime: lastStart,
+        endTime: lastEnd
+      }));
+      const isBG = checkIsBG(words);
+      if (isBG) trimBGParentheses(words);
+      return createLine({
+        startTime: lineStart,
+        endTime: lineStart + lineDuration,
+        words,
+        isBG
+      });
+    }).filter((line) => line !== null);
+  }
+
+  // src/lyrics.js
+  var LYRIC_PATH = "/api/song/lyric";
+  var NET_EASE = "https://music.163.com";
+  async function readBody(response) {
+    if (response == null) return "";
+    if (typeof response === "string") return response;
+    if (typeof response.text === "function") return response.text();
+    if (typeof response.json === "function") return JSON.stringify(await response.json());
+    if (typeof response.body === "string") return response.body;
+    return String(response);
+  }
+  function nativeFetch() {
+    const bridge = window.betterncm && window.betterncm.betterncmFetch;
+    return typeof bridge === "function" ? bridge : null;
+  }
+  function looksLikeJson(text) {
+    const trimmed = String(text || "").trim();
+    return trimmed.charAt(0) === "{";
+  }
+  async function request(query, trace) {
+    const attempts = [
+      // The renderer is not subject to cross-origin limits here (the client runs
+      // with web security off), so a plain fetch reaches the public lyric endpoint
+      // and brings the login cookies along. This is the route that actually works.
+      ["fetch-absolute", () => fetch(NET_EASE + query, { credentials: "include" })]
+    ];
+    const bridge = nativeFetch();
+    if (bridge) {
+      attempts.push(["bridge-relative", () => bridge(query)]);
+      attempts.push(["bridge-absolute", () => bridge(NET_EASE + query)]);
+    }
+    for (const [label, run] of attempts) {
+      try {
+        const text = await readBody(await run());
+        if (trace) trace(label, `${text.length} bytes`);
+        if (looksLikeJson(text)) return text;
+      } catch (error) {
+        if (trace) trace(label, "threw " + (error && error.message || error));
+      }
+    }
+    throw new Error("no lyric route returned json");
+  }
+  function parseJson(text) {
+    const trimmed = String(text || "").trim();
+    const start = trimmed.indexOf("{");
+    if (start < 0) throw new Error("lyric response is not json");
+    return JSON.parse(trimmed.slice(start));
+  }
+  function attachTranslation(lines, translated) {
+    if (!translated || !translated.length) return lines;
+    const byTime = /* @__PURE__ */ new Map();
+    for (const line of translated) {
+      const text = line.words.map((word) => word.word).join("").trim();
+      if (text) byTime.set(Math.round(line.startTime), text);
+    }
+    if (!byTime.size) return lines;
+    for (const line of lines) {
+      const match = byTime.get(Math.round(line.startTime));
+      if (match) line.translatedLyric = match;
+    }
+    return lines;
+  }
+  function parseWordByWord(yrc) {
+    if (!yrc) return [];
+    try {
+      return parseYrc(yrc);
+    } catch (error) {
+      return [];
+    }
+  }
+  async function fetchLyrics(songId, trace) {
+    const query = `${LYRIC_PATH}?id=${encodeURIComponent(songId)}&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1`;
+    const payload = parseJson(await request(query, trace));
+    const translation = payload.tlyric && payload.tlyric.lyric ? parseLrc(payload.tlyric.lyric) : null;
+    const wordByWord = parseWordByWord(payload.yrc && payload.yrc.lyric);
+    if (wordByWord.length) {
+      attachTranslation(wordByWord, translation);
+      return { lines: wordByWord, source: "yrc", hasTranslation: Boolean(translation) };
+    }
+    const plain = payload.lrc && payload.lrc.lyric ? parseLrc(payload.lrc.lyric) : [];
+    attachTranslation(plain, translation);
+    return { lines: plain, source: "lrc", hasTranslation: Boolean(translation) };
+  }
+
+  // src/overlay.js
+  var OPEN_CLASS = "amll-open";
+  function createOverlay(options) {
+    const { bridge, onDiagnostic } = options;
+    let root = null;
+    let playerHost = null;
+    let backdrop = null;
+    let coverImage = null;
+    let titleNode = null;
+    let artistNode = null;
+    let statusNode = null;
+    let lyricPlayer = null;
+    let coreStylesInjected = false;
+    let frame = 0;
+    let lastFrameAt = 0;
+    let playing = false;
+    let loadedSongId = "";
+    let loadToken = 0;
+    function el(tag, className, parent) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+    function build() {
+      root = el("div", "amll-root");
+      root.setAttribute("role", "dialog");
+      root.setAttribute("aria-label", "AMLL \u6B4C\u8BCD");
+      backdrop = el("img", "amll-backdrop", root);
+      backdrop.alt = "";
+      el("div", "amll-scrim", root);
+      const header = el("div", "amll-header", root);
+      coverImage = el("img", "amll-cover", header);
+      coverImage.alt = "";
+      const meta = el("div", "amll-meta", header);
+      titleNode = el("div", "amll-title", meta);
+      artistNode = el("div", "amll-artist", meta);
+      statusNode = el("div", "amll-status", meta);
+      const close = el("button", "amll-close", header);
+      close.type = "button";
+      close.title = "\u5173\u95ED\uFF08Esc\uFF09";
+      close.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+      close.addEventListener("click", () => closeOverlay());
+      playerHost = el("div", "amll-player", root);
+      document.body.appendChild(root);
+      statusNode.textContent = "\u6B4C\u8BCD\u7EC4\u4EF6\u52A0\u8F7D\u4E2D\u2026";
+    }
+    function injectCoreStyles(css) {
+      if (coreStylesInjected || !css) return;
+      coreStylesInjected = true;
+      const style = document.createElement("style");
+      style.id = "amll-core-style";
+      style.textContent = css;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    function ensurePlayer() {
+      if (lyricPlayer) return Promise.resolve(lyricPlayer);
+      if (!root) build();
+      return loadAmll().then((core) => {
+        if (lyricPlayer) return lyricPlayer;
+        injectCoreStyles(core.css);
+        const player = new core.LyricPlayer();
+        player.setEnableBlur(true);
+        player.setAlignPosition(0.5);
+        if (typeof player.setAlignAnchor === "function") player.setAlignAnchor("center");
+        player.setWordFadeWidth(0.5);
+        playerHost.appendChild(player.getElement());
+        lyricPlayer = player;
+        return player;
+      }).catch((error) => {
+        statusNode.textContent = "\u6B4C\u8BCD\u7EC4\u4EF6\u52A0\u8F7D\u5931\u8D25";
+        if (onDiagnostic) {
+          onDiagnostic({ event: "bundle-failed", error: String(error && error.message || error) });
+        }
+        return null;
+      });
+    }
+    function setTrack(song) {
+      if (!song) {
+        titleNode.textContent = "\u6CA1\u6709\u6B63\u5728\u64AD\u653E\u7684\u6B4C\u66F2";
+        artistNode.textContent = "\u64AD\u653E\u4E00\u9996\u6B4C\uFF0C\u6B4C\u8BCD\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC";
+        coverImage.style.visibility = "hidden";
+        backdrop.style.visibility = "hidden";
+        if (lyricPlayer) lyricPlayer.setLyricLines([]);
+        loadedSongId = "";
+        return;
+      }
+      titleNode.textContent = song.name;
+      artistNode.textContent = song.artists || song.album || "";
+      const cover = song.cover ? song.cover.replace(/^http:/, "https:") : "";
+      coverImage.style.visibility = cover ? "visible" : "hidden";
+      backdrop.style.visibility = cover ? "visible" : "hidden";
+      if (cover) {
+        if (coverImage.getAttribute("src") !== cover) coverImage.src = cover;
+        if (backdrop.getAttribute("src") !== cover) backdrop.src = cover;
+      }
+    }
+    function loadLyrics(song) {
+      if (!song || !song.id) {
+        setTrack(null);
+        statusNode.textContent = "";
+        return;
+      }
+      const token = ++loadToken;
+      setTrack(song);
+      statusNode.textContent = "\u6B4C\u8BCD\u52A0\u8F7D\u4E2D\u2026";
+      const attempts = [];
+      ensurePlayer().then(() => fetchLyrics(song.id, (label, outcome) => attempts.push(label + ": " + outcome))).then((result) => {
+        if (token !== loadToken) return;
+        loadedSongId = song.id;
+        if (lyricPlayer) lyricPlayer.setLyricLines(result.lines, Math.round(bridge.positionMs));
+        statusNode.textContent = result.lines.length ? (result.source === "yrc" ? "\u9010\u8BCD\u6B4C\u8BCD" : "\u6EDA\u52A8\u6B4C\u8BCD") + (result.hasTranslation ? " \xB7 \u542B\u7FFB\u8BD1" : "") : "\u8FD9\u9996\u6B4C\u6CA1\u6709\u6B4C\u8BCD";
+        if (onDiagnostic) {
+          onDiagnostic({
+            song: song.id,
+            name: song.name,
+            lines: result.lines.length,
+            source: result.source,
+            translated: result.hasTranslation,
+            attempts
+          });
+        }
+      }).catch((error) => {
+        if (token !== loadToken) return;
+        statusNode.textContent = "\u6B4C\u8BCD\u83B7\u53D6\u5931\u8D25";
+        if (onDiagnostic) {
+          onDiagnostic({ song: song.id, error: String(error && error.message || error), attempts });
+        }
+      });
+    }
+    function tick(now) {
+      if (!root || !root.classList.contains(OPEN_CLASS)) return;
+      const delta = lastFrameAt ? now - lastFrameAt : 0;
+      lastFrameAt = now;
+      const current = bridge.song;
+      if (current && current.id !== loadedSongId) {
+        loadLyrics(current);
+      } else if (!current && loadedSongId) {
+        loadLyrics(null);
+      }
+      if (lyricPlayer) {
+        if (bridge.playing !== playing) {
+          playing = bridge.playing;
+          if (playing) lyricPlayer.resume();
+          else lyricPlayer.pause();
+        }
+        lyricPlayer.setCurrentTime(Math.round(bridge.positionMs));
+        lyricPlayer.update(delta);
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    function open() {
+      if (!root) build();
+      if (root.classList.contains(OPEN_CLASS)) return;
+      root.classList.add(OPEN_CLASS);
+      bridge.resample();
+      lastFrameAt = 0;
+      playing = bridge.playing;
+      loadLyrics(bridge.song);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    }
+    function closeOverlay() {
+      if (!root) return;
+      root.classList.remove(OPEN_CLASS);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      lastFrameAt = 0;
+      if (typeof options.onClosed === "function") options.onClosed();
+    }
+    function toggle() {
+      if (root && root.classList.contains(OPEN_CLASS)) closeOverlay();
+      else open();
+    }
+    return {
+      open,
+      close: closeOverlay,
+      toggle,
+      ensurePlayer,
+      isOpen() {
+        return Boolean(root && root.classList.contains(OPEN_CLASS));
+      }
+    };
+  }
+
+  // src/player.js
+  var SAMPLE_INTERVAL = 500;
+  function ncm() {
+    const api = window.betterncm;
+    return api && api.ncm ? api.ncm : null;
+  }
+  function firstString() {
+    for (let index = 0; index < arguments.length; index += 1) {
+      const value = arguments[index];
+      if (typeof value === "string" && value) return value;
+    }
+    return "";
+  }
+  function normaliseSong(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const id = raw.id || raw.songId || "";
+    if (!id) return null;
+    const artists = raw.artists || raw.ar || raw.artist || raw.singers;
+    let names = "";
+    if (Array.isArray(artists)) {
+      names = artists.map((artist) => artist && (artist.name || artist.nickname) || "").filter(Boolean).join("/");
+    } else if (typeof artists === "string") {
+      names = artists;
+    } else if (artists && typeof artists === "object") {
+      names = firstString(artists.name, artists.nickname);
+    }
+    const album = raw.album || raw.al || {};
+    const cover = firstString(
+      album.picUrl,
+      album.picUrl_300,
+      album.picUrl_130,
+      raw.picUrl,
+      raw.cover,
+      raw.imgUrl
+    );
+    return {
+      id: String(id),
+      name: firstString(raw.name, raw.songName, raw.title) || "\u672A\u77E5\u6B4C\u66F2",
+      artists: names,
+      album: firstString(album.name, raw.albumName),
+      cover,
+      durationMs: Number(raw.duration || raw.dt || raw.interval || 0)
+    };
+  }
+  function readMediaElement() {
+    const element = document.querySelector("audio, video");
+    if (!element) return null;
+    const time = Number(element.currentTime);
+    if (!Number.isFinite(time) || time <= 0) return null;
+    const duration = Number.isFinite(element.duration) ? element.duration * 1e3 : 0;
+    return {
+      positionMs: time * 1e3,
+      playing: !element.paused && !element.ended,
+      durationMs: duration
+    };
+  }
+  function readFrameworkPlaying() {
+    const api = ncm();
+    if (!api || typeof api.getPlaying !== "function") return null;
+    let state = null;
+    try {
+      state = api.getPlaying();
+    } catch (error) {
+      return null;
+    }
+    const data = state && state.data;
+    if (!data) return null;
+    const progress = Number(data.progress || data.position || data.currentTime || 0);
+    const duration = Number(data.duration || data.dt || 0);
+    if (!progress && !duration) return null;
+    return {
+      positionMs: progress,
+      playing: typeof data.playing === "boolean" ? data.playing : !data.paused,
+      durationMs: duration
+    };
+  }
+  function createPlayerBridge() {
+    let song = null;
+    let sample = { positionMs: 0, playing: false, durationMs: 0 };
+    let sampledAt = 0;
+    let timer = 0;
+    function sampleNow() {
+      const state = readMediaElement() || readFrameworkPlaying();
+      if (state) sample = state;
+      sampledAt = performance.now();
+    }
+    function poll() {
+      const api = ncm();
+      let next = null;
+      try {
+        next = api && typeof api.getPlayingSong === "function" ? normaliseSong(api.getPlayingSong()) : null;
+      } catch (error) {
+        next = null;
+      }
+      if ((next && next.id) !== (song && song.id)) {
+        song = next && next.id ? next : null;
+        sample = { positionMs: 0, playing: false, durationMs: song ? song.durationMs : 0 };
+      }
+      sampleNow();
+    }
+    return {
+      start() {
+        poll();
+        timer = setInterval(poll, SAMPLE_INTERVAL);
+      },
+      stop() {
+        clearInterval(timer);
+        timer = 0;
+      },
+      get song() {
+        return song;
+      },
+      /** Progress right now, interpolated from the last sample. */
+      get positionMs() {
+        const elapsed = sample.playing ? performance.now() - sampledAt : 0;
+        const duration = sample.durationMs || song && song.durationMs || 0;
+        const position = sample.positionMs + elapsed;
+        return duration ? Math.min(position, duration) : position;
+      },
+      get playing() {
+        return sample.playing;
+      },
+      get durationMs() {
+        return sample.durationMs || song && song.durationMs || 0;
+      },
+      /** Force a fresh read, e.g. right after a seek or a track change. */
+      resample: sampleNow
+    };
+  }
+
+  // src/main.js
+  if (!window.__amllLyricsBooted) {
+    window.__amllLyricsBooted = true;
+    boot();
+  }
+  function boot() {
+    const bridge = createPlayerBridge();
+    let entryButton = null;
+    const overlay = createOverlay({
+      bridge,
+      onDiagnostic: report,
+      onClosed: () => syncEntry()
+    });
+    window.__amllLyrics = { bridge, overlay };
+    function syncEntry() {
+      if (!entryButton) return;
+      entryButton.classList.toggle("amll-entry-on", overlay.isOpen());
+    }
+    whenBodyReady(() => {
+      bridge.start();
+      watchKeyboard();
+      whenViewportReady(() => {
+        injectStyles();
+        entryButton = createEntryButton(() => {
+          injectStyles();
+          overlay.toggle();
+          syncEntry();
+        });
+        syncEntry();
+        report({
+          event: "ready",
+          hasBetterncm: Boolean(window.betterncm),
+          hasNcm: Boolean(window.betterncm && window.betterncm.ncm),
+          styled: Boolean(document.getElementById("amll-lyrics-style")),
+          viewport: [window.innerWidth, window.innerHeight],
+          button: entryButton ? (function(rect) {
+            return [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)];
+          })(entryButton.getBoundingClientRect()) : null
+        });
+      });
+    });
+    function watchKeyboard() {
+      const onKeyDown = (event) => {
+        if (event.key === "Escape" && overlay.isOpen()) {
+          overlay.close();
+          syncEntry();
+          event.stopPropagation();
+          return;
+        }
+        const combo = (event.ctrlKey || event.metaKey) && (event.altKey || event.shiftKey);
+        if (combo && (event.key === "l" || event.key === "L")) {
+          event.preventDefault();
+          injectStyles();
+          overlay.toggle();
+          syncEntry();
+        }
+      };
+      const frames = /* @__PURE__ */ new Set();
+      const attach = (view) => {
+        if (!view || frames.has(view)) return;
+        try {
+          view.addEventListener("keydown", onKeyDown, true);
+          frames.add(view);
+        } catch (error) {
+        }
+      };
+      const attachAll = () => {
+        attach(window);
+        const nodes = document.querySelectorAll("iframe, frame");
+        for (let index = 0; index < nodes.length; index += 1) {
+          try {
+            attach(nodes[index].contentWindow);
+          } catch (error) {
+          }
+        }
+      };
+      attachAll();
+      setInterval(attachAll, 3e3);
+    }
+  }
+  function injectStyles() {
+    if (document.getElementById("amll-lyrics-style")) return;
+    const style = document.createElement("style");
+    style.id = "amll-lyrics-style";
+    style.textContent = style_default + "\n" + style_default2;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  function whenBodyReady(callback) {
+    if (document.body) {
+      callback();
+      return;
+    }
+    const timer = setInterval(() => {
+      if (!document.body) return;
+      clearInterval(timer);
+      callback();
+    }, 100);
+  }
+  function whenViewportReady(callback) {
+    if (window.innerWidth > 300 && window.innerHeight > 300) {
+      callback();
+      return;
+    }
+    const timer = setInterval(() => {
+      if (window.innerWidth <= 300 || window.innerHeight <= 300) return;
+      clearInterval(timer);
+      callback();
+    }, 150);
+  }
+  function createEntryButton(onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "amll-entry";
+    button.title = "Apple Music \u98CE\u683C\u6B4C\u8BCD\uFF08Ctrl+Alt+L\uFF09";
+    button.setAttribute("aria-label", "\u6253\u5F00 Apple Music \u98CE\u683C\u6B4C\u8BCD");
+    button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8.2h9.4M5 12h6.4M5 15.8h9.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="18.2" cy="8" r="1.6" fill="currentColor"/><circle cx="18.2" cy="15.6" r="1.6" fill="currentColor"/></svg>';
+    button.addEventListener("click", onClick);
+    document.body.appendChild(button);
+    return button;
+  }
+  var cachedDataPath = "";
+  function dataPath() {
+    if (cachedDataPath) return Promise.resolve(cachedDataPath);
+    const api = window.betterncm && window.betterncm.app;
+    if (!api || typeof api.getDataPath !== "function") return Promise.resolve("");
+    try {
+      return Promise.resolve(api.getDataPath()).then((path) => {
+        cachedDataPath = path ? String(path) : "";
+        return cachedDataPath;
+      }).catch(() => "");
+    } catch (error) {
+      return Promise.resolve("");
+    }
+  }
+  function report(payload) {
+    writeDiag("amll-diag.txt", JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...payload }, null, 1));
+  }
+  function writeDiag(fileName, text) {
+    return dataPath().then((base) => writeAt(base, fileName, text));
+  }
+  function writeAt(base, fileName, text) {
+    if (!base) return;
+    const target = base.replace(/[\\/]+$/, "") + "/" + fileName;
+    const api = window.betterncm;
+    try {
+      if (api && api.fs && typeof api.fs.writeFileText === "function") {
+        api.fs.writeFileText(target, text);
+        return;
+      }
+    } catch (error) {
+    }
+    try {
+      if (typeof BETTERNCM_API_PATH !== "string" || typeof BETTERNCM_API_KEY !== "string") return;
+      fetch(BETTERNCM_API_PATH + "/fs/write_file_text?path=" + encodeURIComponent(target), {
+        method: "POST",
+        headers: { BETTERNCM_API_KEY },
+        body: text
+      });
+    } catch (error) {
+    }
+  }
+})();
