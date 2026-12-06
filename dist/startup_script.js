@@ -4011,22 +4011,22 @@
       return button;
     }
     function buildRange(item) {
-      const wrap = el("div", "amll-setting-control");
-      const input = el("input", "amll-range", wrap);
+      const wrap2 = el("div", "amll-setting-control");
+      const input = el("input", "amll-range", wrap2);
       input.type = "range";
       input.min = String(item.min);
       input.max = String(item.max);
       input.step = String(item.step);
       input.setAttribute("data-key", item.key);
       input.setAttribute("aria-label", item.label);
-      const readout = el("span", "amll-range-value", wrap);
+      const readout = el("span", "amll-range-value", wrap2);
       readout.setAttribute("data-readout", item.key);
       input.addEventListener("input", () => set(item.key, Number(input.value)));
-      return wrap;
+      return wrap2;
     }
     function buildAbout() {
-      const wrap = el("div", "amll-about");
-      const name = el("div", "amll-about-name", wrap);
+      const wrap2 = el("div", "amll-about");
+      const name = el("div", "amll-about-name", wrap2);
       name.textContent = "AMLL Lyrics";
       const lines = [
         ["\u7248\u672C", version || "0.2.0"],
@@ -4037,15 +4037,15 @@
         ["\u5165\u53E3", "\u53F3\u4E0B\u89D2\u6309\u94AE \xB7 \u64AD\u653E\u680F\u6B4C\u66F2\u4FE1\u606F \xB7 \u6B4C\u8BCD\u9875\u8BBE\u7F6E\u56FE\u6807"]
       ];
       for (const pair of lines) {
-        const line = el("div", "amll-about-line", wrap);
+        const line = el("div", "amll-about-line", wrap2);
         line.textContent = pair[0] + "\uFF1A" + pair[1];
       }
-      const link = el("a", "amll-about-line amll-about-link", wrap);
+      const link = el("a", "amll-about-line amll-about-link", wrap2);
       link.href = "https://github.com/yuzh0816/amll-lyrics";
       link.target = "_blank";
       link.rel = "noreferrer";
       link.textContent = "github.com/yuzh0816/amll-lyrics";
-      return wrap;
+      return wrap2;
     }
     function build() {
       root = el("div", "amll-settings");
@@ -4163,6 +4163,133 @@
     };
   }
 
+  // src/ncm-compat.js
+  var RETRY_MS = 500;
+  var RETRY_LIMIT = 120;
+  var SONG_GETTERS = ["getCurrentSong", "getCurrentSongInfo", "getPlayingSong"];
+  function inflink() {
+    const api = window.InfLinkApi;
+    if (!api) return null;
+    return SONG_GETTERS.some((name) => typeof api[name] === "function") ? api : null;
+  }
+  function readVia(names) {
+    const api = inflink();
+    if (!api) return null;
+    for (const name of names) {
+      if (typeof api[name] !== "function") continue;
+      try {
+        const value = api[name]();
+        if (value) return value;
+      } catch (error) {
+      }
+    }
+    return null;
+  }
+  function normalize(raw) {
+    if (!raw) return null;
+    const song = Object.assign({}, raw);
+    song.id = raw.id || raw.ncmId || raw.trackId || null;
+    song.name = raw.name || raw.songName || "";
+    song.duration = raw.duration || raw.dt || 0;
+    song.artist = raw.artist || raw.authorName || "";
+    song.album = raw.album || raw.albumName || "";
+    song.picUrl = raw.picUrl || raw.cover || "";
+    return song;
+  }
+  function readSong() {
+    return normalize(readVia(SONG_GETTERS));
+  }
+  function readStatus() {
+    return readVia(["getPlaybackStatus", "getStatus"]);
+  }
+  function getPlaying() {
+    const song = readSong();
+    if (!song) return null;
+    return { data: song, from: { fm: false } };
+  }
+  function getPlayingSong() {
+    const song = readSong();
+    if (!song) return null;
+    return {
+      id: song.id,
+      title: song.name,
+      type: "normal",
+      alias: song.alias || song.alia || [],
+      artist: song.artist || "",
+      album: song.album || ""
+    };
+  }
+  function asPredicate(input) {
+    if (typeof input === "function") return input;
+    const name = String(input);
+    return function matches(value) {
+      try {
+        if (typeof value === "function") {
+          return value.name === name || String(value).indexOf(name) >= 0;
+        }
+        return value !== null && typeof value === "object" && name in value;
+      } catch (error) {
+        return false;
+      }
+    };
+  }
+  function wrap(original) {
+    if (typeof original !== "function") return original;
+    return function guarded() {
+      const args = Array.prototype.slice.call(arguments);
+      if (args.length) args[0] = asPredicate(args[0]);
+      try {
+        return original.apply(this, args);
+      } catch (error) {
+        return args[0] && typeof args[0] === "function" && arguments.length > 1 ? [] : null;
+      }
+    };
+  }
+  function patch() {
+    const ncm2 = window.betterncm && window.betterncm.ncm;
+    if (!ncm2) return false;
+    if (ncm2.__bnPlayerCompat) return true;
+    let nativePlaying = null;
+    try {
+      nativePlaying = ncm2.getPlaying();
+    } catch (error) {
+      nativePlaying = null;
+    }
+    if (nativePlaying) return true;
+    ncm2.getPlaying = getPlaying;
+    ncm2.getPlayingSong = getPlayingSong;
+    ncm2.searchForData = wrap(ncm2.searchForData);
+    ncm2.searchApiFunction = wrap(ncm2.searchApiFunction);
+    ncm2.findApiFunction = wrap(ncm2.findApiFunction);
+    const findNative = ncm2.findNativeFunction;
+    if (typeof findNative === "function") {
+      ncm2.findNativeFunction = function findNativeFunction(source, hints) {
+        try {
+          return findNative.call(ncm2, source, hints || []);
+        } catch (error) {
+          return void 0;
+        }
+      };
+    }
+    ncm2.getPlaybackStatus = readStatus;
+    ncm2.__bnPlayerCompat = true;
+    if (typeof ncm2.addEventListener !== "function" && inflink()) {
+      ncm2.addEventListener = function addEventListener(type, listener) {
+        const api = inflink();
+        if (api && typeof api.addEventListener === "function") api.addEventListener(type, listener);
+      };
+    }
+    return true;
+  }
+  function installNcmCompat() {
+    if (patch()) return;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (patch() || attempts > RETRY_LIMIT) clearInterval(timer);
+    }, RETRY_MS);
+  }
+
   // src/main.js
   if (typeof Array.prototype.findLast !== "function") {
     Object.defineProperty(Array.prototype, "findLast", {
@@ -4219,6 +4346,7 @@
       settings.load();
       whenViewportReady(() => {
         injectStyles();
+        installNcmCompat();
         report2({
           event: "ready",
           hasBetterncm: Boolean(window.betterncm),

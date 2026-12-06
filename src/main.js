@@ -10,6 +10,7 @@ import styles from './style.css';
 import { createOverlay } from './overlay.js';
 import { createPlayerBridge } from './player.js';
 import { createSettings } from './settings.js';
+import { installNcmCompat } from './ncm-compat.js';
 
 // CEF 91 is missing Array.prototype.findLast, and the bundled lyric parser uses
 // it on every multi-timestamp line - without this, LRC lyrics fail to parse.
@@ -75,6 +76,7 @@ function boot() {
       // The page is opened the way the client's own playbar opens its player:
       // from the track info, not from chrome the plugin adds on top.
       injectStyles();
+      installNcmCompat();
       report({
         event: 'ready',
         hasBetterncm: Boolean(window.betterncm),
