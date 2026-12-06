@@ -196,9 +196,14 @@ export function createPlayerBridge() {
       return;
     }
     const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
+    // The client's own play state is not always published (the 3.1.23 build sits
+    // on a stale "Paused"), but the timeline keeps moving while a track plays, so
+    // a forward jump between two samples is proof enough.
+    const advanced = state.positionMs - sample.positionMs > SAMPLE_INTERVAL / 2;
+    const playing = state.playing || (advanced && state.song.id === (song && song.id));
     song = state.song;
     statusText = state.statusText || '';
-    sample = { positionMs: state.positionMs, playing: state.playing, durationMs: state.durationMs };
+    sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
     sampledAt = performance.now();
     if (changed) song.changedAt = performance.now();
   }
@@ -215,7 +220,7 @@ export function createPlayerBridge() {
     }
     const titled = songFromTitle();
     if (titled) {
-      apply({ song: titled, positionMs: sample.positionMs, playing: sample.playing, durationMs: 0 });
+      apply({ song: titled, positionMs: sample.positionMs, playing: sample.playing, durationMs: sample.durationMs });
     } else {
       apply(null);
     }
@@ -264,6 +269,7 @@ export function createPlayerBridge() {
       return duration ? Math.min(position, duration) : position;
     },
     get playing() {
+      // Inside one sampling window the page needs a live answer, not the last one.
       return sample.playing;
     },
     get durationMs() {

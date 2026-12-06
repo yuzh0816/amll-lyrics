@@ -90,13 +90,19 @@ export function createOverlay(options) {
     if (!ui) {
       ui = createUiBridge({
         onDiagnostic,
-        onPlay: () => callInfLink('playOrPause'),
+        onClose: () => closeOverlay(),
+        onOpenSettings: () => onOpenSettings && onOpenSettings(),
+        // InfLink exposes the two halves separately; the page has one toggle.
+        onPlayOrPause: () => callInfLink(bridge.playing ? 'pause' : 'play'),
         onNext: () => callInfLink('next'),
         onPrevious: () => callInfLink('previous'),
         onSeek: (position) => {
           callInfLink('seekTo', position);
           bridge.resample();
-        }
+        },
+        onToggleShuffle: () => callInfLink('toggleShuffle'),
+        onCycleRepeat: () => callInfLink('toggleRepeat'),
+        onVolume: (volume) => callInfLink('setVolume', volume)
       });
     }
     return loadAmll()
@@ -112,6 +118,7 @@ export function createOverlay(options) {
         lastPlaying = null;
         lastPositionSent = -1;
         pushPlaybackState();
+        syncTransport();
         return ui;
       })
       .catch((error) => {
@@ -184,6 +191,10 @@ export function createOverlay(options) {
     activeSongId = song.id;
     const token = ++loadToken;
     setTrack(song);
+    // The previous track's lines would otherwise stay on screen under the new
+    // track's name while the request is in flight.
+    loadedLines = [];
+    if (ui) ui.setLines([]);
     if (statusNode) statusNode.textContent = '';
     const attempts = [];
 
@@ -230,6 +241,29 @@ export function createOverlay(options) {
     }
   }
 
+  function syncTransport() {
+    if (!ui || !ui.ready) return;
+    const api = window.InfLinkApi;
+    if (!api) return;
+    try {
+      const mode = typeof api.getPlayMode === 'function' ? api.getPlayMode() : null;
+      if (mode) {
+        ui.setPlayMode({
+          shuffle: Boolean(mode.isShuffling),
+          repeat: String(mode.repeatMode || '').toLowerCase()
+        });
+      }
+      const volume = typeof api.getVolume === 'function' ? api.getVolume() : null;
+      if (volume && typeof volume.volume === 'number') {
+        ui.setVolume(volume.isMuted ? 0 : volume.volume);
+      }
+    } catch (error) {
+      if (onDiagnostic) {
+        onDiagnostic({ event: 'inflink', step: 'state-failed', error: String(error && error.message) });
+      }
+    }
+  }
+
   function tick(now) {
     if (!root || !root.classList.contains(OPEN_CLASS)) return;
     lastFrameAt = now;
@@ -242,6 +276,7 @@ export function createOverlay(options) {
     }
 
     pushPlaybackState();
+    syncTransport();
     frame = requestAnimationFrame(tick);
   }
 

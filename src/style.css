@@ -4,41 +4,6 @@
    track info float over the top-left of the lyrics, and the lyric block keeps
    3em gutters with a fade at the very top. */
 
-.amll-entry {
-  position: fixed;
-  right: 20px;
-  bottom: 84px;
-  /* Above the overlay, otherwise the open view covers the only way back out. */
-  z-index: 2147483001;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid rgba(0, 0, 0, .08);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, .94);
-  color: #777;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .1);
-  cursor: pointer;
-  /* The client marks large regions as window-drag areas; without this the click
-     is consumed by the drag region instead of the button. */
-  -webkit-app-region: no-drag;
-  pointer-events: auto;
-  opacity: .78;
-  transition: opacity .18s ease, color .18s ease, box-shadow .18s ease;
-}
-.amll-entry:hover {
-  opacity: 1;
-  color: #ec4141;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
-}
-.amll-entry.amll-entry-on {
-  opacity: 1;
-  color: #ec4141;
-}
-
 .amll-root {
   position: fixed;
   left: 0;
@@ -50,8 +15,11 @@
   background: #111;
   display: none;
   opacity: 0;
-  transform: scale(.985);
-  transition: opacity .2s ease, transform .24s cubic-bezier(.22, .61, .36, 1);
+  /* AMLL Player's lyric page rises from the playbar, it does not pop out of the
+     middle of the window. */
+  transform: translateY(100%);
+  transition: opacity .22s ease, transform .3s cubic-bezier(.22, .61, .36, 1);
+  will-change: transform, opacity;
 
   font-family: inherit;
   user-select: none;
@@ -65,51 +33,15 @@
   transform: none;
 }
 
-/* The page is AMLL Player's own component tree; this layer only frames it. */
+/* The page is AMLL Player's own component tree; this layer only frames it.
+   AMLL sizes everything in em, so the base size decides how big the cover, the
+   controls and the lyrics are. The client's stylesheet leaves 12px on the root,
+   which shrinks the whole page by a quarter against AMLL Player's 16px default. */
 .amll-ui {
   position: absolute;
   inset: 0;
   overflow: hidden;
-}
-
-.amll-actions {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  /* AMLL's page keeps invisible hit areas above its own chrome; these buttons
-     have to stay clickable through them. */
-  z-index: 100000;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* AMLL Player's drag handle and menu button belong to its own window chrome: the
-   handle has nothing to drag here, and the menu it opens is portalled to <body>,
-   which puts it behind this layer. The gear replaces it. */
-.amll-ui .-DaA0W_thumb,
-.amll-ui .SqBoeq_thumb,
-.amll-ui .GOs7HW_menuButton {
-  display: none !important;
-}
-
-.amll-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 15px;
-  background: rgba(0, 0, 0, .28);
-  color: rgba(255, 255, 255, .82);
-  cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
-}
-.amll-icon:hover {
-  background: rgba(0, 0, 0, .45);
-  color: #fff;
+  font-size: 16px;
 }
 
 .amll-status {

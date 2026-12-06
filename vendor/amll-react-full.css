@@ -759,87 +759,87 @@
 }
 
 .UjzbJG_songMediaButton > svg {
-  transition: scale .3s;
-  scale: 3;
+  transition: transform .3s;
+  transform: scale(3);
 }
 
 @media screen and (max-height: 1080px) {
 
 .UjzbJG_songMediaButton > svg {
-    scale: 2;
+    transform: scale(2);
 }
   }
 
 @media screen and (max-height: 768px) {
 
 .UjzbJG_songMediaButton > svg {
-    scale: 1.5;
+    transform: scale(1.5);
 }
   }
 
 @media screen and (max-height: 512px) {
 
 .UjzbJG_songMediaButton > svg {
-    scale: 1;
+    transform: scale(1);
 }
   }
 
 @media screen and (max-width: 480px) {
 
 .UjzbJG_songMediaButton > svg {
-    scale: .5;
+    transform: scale(.5);
 }
   }
 
 .UjzbJG_songMediaPlayButton > svg {
-  transition: scale .3s;
-  scale: 2;
+  transition: transform .3s;
+  transform: scale(2);
 }
 
 @media screen and (max-height: 1080px) {
 
 .UjzbJG_songMediaPlayButton > svg {
-    scale: 1.1;
+    transform: scale(1.1);
 }
   }
 
 @media screen and (max-height: 768px) {
 
 .UjzbJG_songMediaPlayButton > svg {
-    scale: .8;
+    transform: scale(.8);
 }
   }
 
 @media screen and (max-height: 512px) {
 
 .UjzbJG_songMediaPlayButton > svg {
-    scale: .5;
+    transform: scale(.5);
 }
   }
 
 @media screen and (max-width: 480px) {
 
 .UjzbJG_songMediaPlayButton > svg {
-    scale: .5;
+    transform: scale(.5);
 }
   }
 
 .UjzbJG_qualityTag {
-  transition: scale .3s;
-  scale: 1.4;
+  transition: transform .3s;
+  transform: scale(1.4);
 }
 
 @media screen and (max-height: 768px) {
 
 .UjzbJG_qualityTag {
-    scale: .5;
+    transform: scale(.5);
 }
   }
 
 @media screen and (max-height: 1080px) {
 
 .UjzbJG_qualityTag {
-    scale: 1;
+    transform: scale(1);
 }
   }
 
@@ -878,24 +878,24 @@
 }
 
 :is(.UjzbJG_bigControls > button):nth-child(2) > svg {
-    scale: 1.75;
+    transform: scale(1.75);
   }
 
 @media screen and (max-width: 480px) {
 
 :is(.UjzbJG_bigControls > button):nth-child(2) > svg {
-      scale: 1.25;
+      transform: scale(1.25);
   }
     }
 
 :is(.UjzbJG_bigControls > button) > svg {
-    scale: 2.5;
+    transform: scale(2.5);
   }
 
 @media screen and (max-width: 480px) {
 
 :is(.UjzbJG_bigControls > button) > svg {
-      scale: 2;
+      transform: scale(2);
   }
     }
 

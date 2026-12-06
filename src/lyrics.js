@@ -140,18 +140,18 @@ function parseJson(text) {
   return JSON.parse(trimmed.slice(start));
 }
 
-/** Merge a translation track onto the parsed lines by start time. */
-function attachTranslation(lines, translated) {
-  if (!translated || !translated.length) return lines;
+/** Merge an extra lyric track (translation, romanization) onto the lines by time. */
+function attachTrack(lines, extra, field) {
+  if (!extra || !extra.length) return lines;
   const byTime = new Map();
-  for (const line of translated) {
+  for (const line of extra) {
     const text = line.words.map((word) => word.word).join('').trim();
     if (text) byTime.set(Math.round(line.startTime), text);
   }
   if (!byTime.size) return lines;
   for (const line of lines) {
     const match = byTime.get(Math.round(line.startTime));
-    if (match) line.translatedLyric = match;
+    if (match) line[field] = match;
   }
   return lines;
 }
@@ -175,13 +175,26 @@ export async function fetchLyrics(songId, trace) {
   const payload = parseJson(await request(query, trace));
 
   const translation = payload.tlyric && payload.tlyric.lyric ? parseLrc(payload.tlyric.lyric) : null;
+  const romanization = payload.romalrc && payload.romalrc.lyric ? parseLrc(payload.romalrc.lyric) : null;
   const wordByWord = parseWordByWord(payload.yrc && payload.yrc.lyric);
   if (wordByWord.length) {
-    attachTranslation(wordByWord, translation);
-    return { lines: wordByWord, source: 'yrc', hasTranslation: Boolean(translation) };
+    attachTrack(wordByWord, translation, 'translatedLyric');
+    attachTrack(wordByWord, romanization, 'romanLyric');
+    return {
+      lines: wordByWord,
+      source: 'yrc',
+      hasTranslation: Boolean(translation),
+      hasRoman: Boolean(romanization)
+    };
   }
 
   const plain = payload.lrc && payload.lrc.lyric ? parseLrc(payload.lrc.lyric) : [];
-  attachTranslation(plain, translation);
-  return { lines: plain, source: 'lrc', hasTranslation: Boolean(translation) };
+  attachTrack(plain, translation, 'translatedLyric');
+  attachTrack(plain, romanization, 'romanLyric');
+  return {
+    lines: plain,
+    source: 'lrc',
+    hasTranslation: Boolean(translation),
+    hasRoman: Boolean(romanization)
+  };
 }

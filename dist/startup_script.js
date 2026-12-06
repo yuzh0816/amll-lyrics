@@ -9,41 +9,6 @@
    track info float over the top-left of the lyrics, and the lyric block keeps
    3em gutters with a fade at the very top. */
 
-.amll-entry {
-  position: fixed;
-  right: 20px;
-  bottom: 84px;
-  /* Above the overlay, otherwise the open view covers the only way back out. */
-  z-index: 2147483001;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid rgba(0, 0, 0, .08);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, .94);
-  color: #777;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .1);
-  cursor: pointer;
-  /* The client marks large regions as window-drag areas; without this the click
-     is consumed by the drag region instead of the button. */
-  -webkit-app-region: no-drag;
-  pointer-events: auto;
-  opacity: .78;
-  transition: opacity .18s ease, color .18s ease, box-shadow .18s ease;
-}
-.amll-entry:hover {
-  opacity: 1;
-  color: #ec4141;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
-}
-.amll-entry.amll-entry-on {
-  opacity: 1;
-  color: #ec4141;
-}
-
 .amll-root {
   position: fixed;
   left: 0;
@@ -55,8 +20,11 @@
   background: #111;
   display: none;
   opacity: 0;
-  transform: scale(.985);
-  transition: opacity .2s ease, transform .24s cubic-bezier(.22, .61, .36, 1);
+  /* AMLL Player's lyric page rises from the playbar, it does not pop out of the
+     middle of the window. */
+  transform: translateY(100%);
+  transition: opacity .22s ease, transform .3s cubic-bezier(.22, .61, .36, 1);
+  will-change: transform, opacity;
 
   font-family: inherit;
   user-select: none;
@@ -70,51 +38,15 @@
   transform: none;
 }
 
-/* The page is AMLL Player's own component tree; this layer only frames it. */
+/* The page is AMLL Player's own component tree; this layer only frames it.
+   AMLL sizes everything in em, so the base size decides how big the cover, the
+   controls and the lyrics are. The client's stylesheet leaves 12px on the root,
+   which shrinks the whole page by a quarter against AMLL Player's 16px default. */
 .amll-ui {
   position: absolute;
   inset: 0;
   overflow: hidden;
-}
-
-.amll-actions {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  /* AMLL's page keeps invisible hit areas above its own chrome; these buttons
-     have to stay clickable through them. */
-  z-index: 100000;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* AMLL Player's drag handle and menu button belong to its own window chrome: the
-   handle has nothing to drag here, and the menu it opens is portalled to <body>,
-   which puts it behind this layer. The gear replaces it. */
-.amll-ui .-DaA0W_thumb,
-.amll-ui .SqBoeq_thumb,
-.amll-ui .GOs7HW_menuButton {
-  display: none !important;
-}
-
-.amll-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 15px;
-  background: rgba(0, 0, 0, .28);
-  color: rgba(255, 255, 255, .82);
-  cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
-}
-.amll-icon:hover {
-  background: rgba(0, 0, 0, .45);
-  color: #fff;
+  font-size: 16px;
 }
 
 .amll-status {
@@ -3170,17 +3102,17 @@
     if (start < 0) throw new Error("lyric response is not json");
     return JSON.parse(trimmed.slice(start));
   }
-  function attachTranslation(lines, translated) {
-    if (!translated || !translated.length) return lines;
+  function attachTrack(lines, extra, field) {
+    if (!extra || !extra.length) return lines;
     const byTime = /* @__PURE__ */ new Map();
-    for (const line of translated) {
+    for (const line of extra) {
       const text = line.words.map((word) => word.word).join("").trim();
       if (text) byTime.set(Math.round(line.startTime), text);
     }
     if (!byTime.size) return lines;
     for (const line of lines) {
       const match = byTime.get(Math.round(line.startTime));
-      if (match) line.translatedLyric = match;
+      if (match) line[field] = match;
     }
     return lines;
   }
@@ -3196,14 +3128,27 @@
     const query = `${LYRIC_PATH}?id=${encodeURIComponent(songId)}&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1`;
     const payload = parseJson(await request(query, trace));
     const translation = payload.tlyric && payload.tlyric.lyric ? parseLrc(payload.tlyric.lyric) : null;
+    const romanization = payload.romalrc && payload.romalrc.lyric ? parseLrc(payload.romalrc.lyric) : null;
     const wordByWord = parseWordByWord(payload.yrc && payload.yrc.lyric);
     if (wordByWord.length) {
-      attachTranslation(wordByWord, translation);
-      return { lines: wordByWord, source: "yrc", hasTranslation: Boolean(translation) };
+      attachTrack(wordByWord, translation, "translatedLyric");
+      attachTrack(wordByWord, romanization, "romanLyric");
+      return {
+        lines: wordByWord,
+        source: "yrc",
+        hasTranslation: Boolean(translation),
+        hasRoman: Boolean(romanization)
+      };
     }
     const plain = payload.lrc && payload.lrc.lyric ? parseLrc(payload.lrc.lyric) : [];
-    attachTranslation(plain, translation);
-    return { lines: plain, source: "lrc", hasTranslation: Boolean(translation) };
+    attachTrack(plain, translation, "translatedLyric");
+    attachTrack(plain, romanization, "romanLyric");
+    return {
+      lines: plain,
+      source: "lrc",
+      hasTranslation: Boolean(translation),
+      hasRoman: Boolean(romanization)
+    };
   }
 
   // src/ui.js
@@ -3213,9 +3158,21 @@
     large: "large",
     huge: "huge"
   };
+  var REPEAT_MODE = { none: "off", one: "one", all: "all" };
   var CSS_ID = "amll-player-style";
   function createUiBridge(options) {
-    const { onDiagnostic, onPlay, onNext, onPrevious, onSeek } = options || {};
+    const {
+      onDiagnostic,
+      onClose,
+      onOpenSettings,
+      onPlayOrPause,
+      onNext,
+      onPrevious,
+      onSeek,
+      onToggleShuffle,
+      onCycleRepeat,
+      onVolume
+    } = options || {};
     let api = null;
     let mounted = false;
     let cssInjected = false;
@@ -3237,10 +3194,18 @@
       injectCss(api.css);
       api.mount(host);
       api.set({ isLyricPageOpenedAtom: true, hideLyricViewAtom: false });
-      api.on("onPlayOrResumeAtom", () => onPlay && onPlay());
+      api.on("onClickControlThumbAtom", () => onClose && onClose());
+      api.on("onRequestOpenMenuAtom", () => onOpenSettings && onOpenSettings());
+      api.on("onPlayOrResumeAtom", () => onPlayOrPause && onPlayOrPause());
       api.on("onRequestNextSongAtom", () => onNext && onNext());
       api.on("onRequestPrevSongAtom", () => onPrevious && onPrevious());
       api.on("onSeekPositionAtom", (position) => onSeek && onSeek(position));
+      api.on("onLyricLineClickAtom", (event) => {
+        if (event && typeof event.time === "number" && onSeek) onSeek(event.time);
+      });
+      api.on("onToggleShuffleAtom", () => onToggleShuffle && onToggleShuffle());
+      api.on("onCycleRepeatModeAtom", () => onCycleRepeat && onCycleRepeat());
+      api.on("onChangeVolumeAtom", (volume) => onVolume && onVolume(volume));
       mounted = true;
       report3({ event: "ui-mounted" });
       return true;
@@ -3266,11 +3231,9 @@
         showBottomControlAtom: values.showControls !== "off",
         lyricFontWeightAtom: Number(values.weight) || 600,
         lyricLetterSpacingAtom: Number(values.spacing) || 0,
-        // This window is short enough that AMLL's auto layout collapses the cover
-        // slot; the normal layout keeps the artwork next to the track info.
-        verticalCoverLayoutAtom: "force-normal",
-        // "mesh" paints the cover at full brightness, which leaves white lyrics on a
-        // pale background. AMLL's css-bg mode takes the gradient below instead.
+        // AMLL's layout blends with `mix-blend-mode: plus-lighter`, so a bright
+        // background washes the artwork and the lyrics out. The library's css-bg
+        // renderer takes this property instead, and it has to be dark.
         lyricBackgroundRendererAtom: { renderer: "css-bg" }
       };
       set(next);
@@ -3313,6 +3276,17 @@
       },
       setPlaying(playing) {
         set({ musicPlayingAtom: Boolean(playing) });
+      },
+      // The transport state the client owns, mirrored onto the page's icons.
+      setPlayMode(mode) {
+        set({
+          isShuffleActiveAtom: Boolean(mode && mode.shuffle),
+          repeatModeAtom: REPEAT_MODE[mode && mode.repeat] || "off"
+        });
+      },
+      setVolume(volume) {
+        const level = Number(volume);
+        if (!isNaN(level)) set({ musicVolumeAtom: Math.min(1, Math.max(0, level)) });
       },
       get ready() {
         return mounted;
@@ -3374,13 +3348,19 @@
       if (!ui) {
         ui = createUiBridge({
           onDiagnostic,
-          onPlay: () => callInfLink("playOrPause"),
+          onClose: () => closeOverlay(),
+          onOpenSettings: () => onOpenSettings && onOpenSettings(),
+          // InfLink exposes the two halves separately; the page has one toggle.
+          onPlayOrPause: () => callInfLink(bridge.playing ? "pause" : "play"),
           onNext: () => callInfLink("next"),
           onPrevious: () => callInfLink("previous"),
           onSeek: (position) => {
             callInfLink("seekTo", position);
             bridge.resample();
-          }
+          },
+          onToggleShuffle: () => callInfLink("toggleShuffle"),
+          onCycleRepeat: () => callInfLink("toggleRepeat"),
+          onVolume: (volume) => callInfLink("setVolume", volume)
         });
       }
       return loadAmll().then((bundle) => {
@@ -3393,6 +3373,7 @@
         lastPlaying = null;
         lastPositionSent = -1;
         pushPlaybackState();
+        syncTransport();
         return ui;
       }).catch((error) => {
         if (statusNode) statusNode.textContent = "\u6B4C\u8BCD\u7EC4\u4EF6\u52A0\u8F7D\u5931\u8D25";
@@ -3456,6 +3437,8 @@
       activeSongId = song.id;
       const token = ++loadToken;
       setTrack(song);
+      loadedLines = [];
+      if (ui) ui.setLines([]);
       if (statusNode) statusNode.textContent = "";
       const attempts = [];
       ensureUi().then(() => fetchLyrics(song.id, (label, outcome) => attempts.push(label + ": " + outcome))).then((result) => {
@@ -3494,6 +3477,28 @@
         ui.setPosition(position);
       }
     }
+    function syncTransport() {
+      if (!ui || !ui.ready) return;
+      const api = window.InfLinkApi;
+      if (!api) return;
+      try {
+        const mode = typeof api.getPlayMode === "function" ? api.getPlayMode() : null;
+        if (mode) {
+          ui.setPlayMode({
+            shuffle: Boolean(mode.isShuffling),
+            repeat: String(mode.repeatMode || "").toLowerCase()
+          });
+        }
+        const volume = typeof api.getVolume === "function" ? api.getVolume() : null;
+        if (volume && typeof volume.volume === "number") {
+          ui.setVolume(volume.isMuted ? 0 : volume.volume);
+        }
+      } catch (error) {
+        if (onDiagnostic) {
+          onDiagnostic({ event: "inflink", step: "state-failed", error: String(error && error.message) });
+        }
+      }
+    }
     function tick(now) {
       if (!root || !root.classList.contains(OPEN_CLASS)) return;
       lastFrameAt = now;
@@ -3504,6 +3509,7 @@
         loadLyrics(null);
       }
       pushPlaybackState();
+      syncTransport();
       frame = requestAnimationFrame(tick);
     }
     function open() {
@@ -3735,9 +3741,11 @@
         return;
       }
       const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
+      const advanced = state.positionMs - sample.positionMs > SAMPLE_INTERVAL / 2;
+      const playing = state.playing || advanced && state.song.id === (song && song.id);
       song = state.song;
       statusText = state.statusText || "";
-      sample = { positionMs: state.positionMs, playing: state.playing, durationMs: state.durationMs };
+      sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
       sampledAt = performance.now();
       if (changed) song.changedAt = performance.now();
     }
@@ -3753,7 +3761,7 @@
       }
       const titled = songFromTitle();
       if (titled) {
-        apply({ song: titled, positionMs: sample.positionMs, playing: sample.playing, durationMs: 0 });
+        apply({ song: titled, positionMs: sample.positionMs, playing: sample.playing, durationMs: sample.durationMs });
       } else {
         apply(null);
       }
@@ -4156,21 +4164,43 @@
   }
 
   // src/main.js
+  if (typeof Array.prototype.findLast !== "function") {
+    Object.defineProperty(Array.prototype, "findLast", {
+      configurable: true,
+      writable: true,
+      value(predicate, thisArg) {
+        for (let index = this.length - 1; index >= 0; index -= 1) {
+          if (predicate.call(thisArg, this[index], index, this)) return this[index];
+        }
+        return void 0;
+      }
+    });
+  }
+  if (typeof Array.prototype.findLastIndex !== "function") {
+    Object.defineProperty(Array.prototype, "findLastIndex", {
+      configurable: true,
+      writable: true,
+      value(predicate, thisArg) {
+        for (let index = this.length - 1; index >= 0; index -= 1) {
+          if (predicate.call(thisArg, this[index], index, this)) return index;
+        }
+        return -1;
+      }
+    });
+  }
   if (!window.__amllLyricsBooted) {
     window.__amllLyricsBooted = true;
     boot();
   }
   function boot() {
     const bridge = createPlayerBridge();
-    let entryButton = null;
     const overlay = createOverlay({
       bridge,
       onDiagnostic: report2,
-      onClosed: () => syncEntry(),
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.3.0",
+      version: "0.4.0",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         overlay.applySettings(values);
@@ -4181,10 +4211,6 @@
     window.__amllLyrics = { bridge, overlay, settings };
     window.__amllDiag = report2;
     window.__amllWriteDiag = writeDiag;
-    function syncEntry() {
-      if (!entryButton) return;
-      entryButton.classList.toggle("amll-entry-on", overlay.isOpen());
-    }
     watchErrors(report2);
     whenBodyReady(() => {
       bridge.start();
@@ -4193,28 +4219,12 @@
       settings.load();
       whenViewportReady(() => {
         injectStyles();
-        entryButton = createEntryButton(() => {
-          report2({ event: "entry-click" });
-          injectStyles();
-          overlay.toggle();
-          syncEntry();
-        });
-        entryButton.addEventListener("contextmenu", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          settings.open();
-        });
-        syncEntry();
-        temporaryDomProbe();
         report2({
           event: "ready",
           hasBetterncm: Boolean(window.betterncm),
           hasNcm: Boolean(window.betterncm && window.betterncm.ncm),
           styled: Boolean(document.getElementById("amll-lyrics-style")),
-          viewport: [window.innerWidth, window.innerHeight],
-          button: entryButton ? (function(rect) {
-            return [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)];
-          })(entryButton.getBoundingClientRect()) : null
+          viewport: [window.innerWidth, window.innerHeight]
         });
       });
     });
@@ -4227,7 +4237,6 @@
         }
         if (event.key === "Escape" && overlay.isOpen()) {
           overlay.close();
-          syncEntry();
           event.stopPropagation();
           return;
         }
@@ -4236,7 +4245,6 @@
           event.preventDefault();
           injectStyles();
           overlay.toggle();
-          syncEntry();
         }
       };
       const frames = /* @__PURE__ */ new Set();
@@ -4271,7 +4279,6 @@
         if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
         injectStyles();
         overlay.open();
-        syncEntry();
       };
       document.addEventListener("click", onPointer, true);
     }
@@ -4291,37 +4298,6 @@
       }
       return false;
     }
-  }
-  function temporaryDomProbe() {
-    let dumped = false;
-    setInterval(function() {
-      if (dumped) return;
-      const host = document.querySelector(".amll-player");
-      if (!host) return;
-      const first = host.querySelector("*");
-      if (!first) return;
-      dumped = true;
-      const rows = [];
-      const walk = function(node, depth) {
-        if (rows.length > 44 || depth > 4) return;
-        const rect = node.getBoundingClientRect();
-        const style = getComputedStyle(node);
-        rows.push([
-          depth,
-          node.tagName,
-          String(node.className || "").slice(0, 34),
-          [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)],
-          style.transform === "none" ? "" : style.transform.slice(0, 26),
-          style.filter === "none" ? "" : style.filter.slice(0, 26),
-          style.opacity,
-          String(node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 10)
-        ]);
-        const kids = node.children;
-        for (let i = 0; i < kids.length; i += 1) walk(kids[i], depth + 1);
-      };
-      walk(host, 0);
-      window.__amllDiag({ event: "dom", nodes: rows.length, rows });
-    }, 1200);
   }
   function injectStyles() {
     if (document.getElementById("amll-lyrics-style")) return;
@@ -4369,17 +4345,6 @@
       clearInterval(timer);
       callback();
     }, 150);
-  }
-  function createEntryButton(onClick) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "amll-entry";
-    button.title = "Apple Music \u98CE\u683C\u6B4C\u8BCD\uFF08Ctrl+Alt+L\uFF09";
-    button.setAttribute("aria-label", "\u6253\u5F00 Apple Music \u98CE\u683C\u6B4C\u8BCD");
-    button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8.2h9.4M5 12h6.4M5 15.8h9.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="18.2" cy="8" r="1.6" fill="currentColor"/><circle cx="18.2" cy="15.6" r="1.6" fill="currentColor"/></svg>';
-    button.addEventListener("click", onClick);
-    document.body.appendChild(button);
-    return button;
   }
   var cachedDataPath = "";
   function dataPath() {

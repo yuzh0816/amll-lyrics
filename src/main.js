@@ -11,6 +11,33 @@ import { createOverlay } from './overlay.js';
 import { createPlayerBridge } from './player.js';
 import { createSettings } from './settings.js';
 
+// CEF 91 is missing Array.prototype.findLast, and the bundled lyric parser uses
+// it on every multi-timestamp line - without this, LRC lyrics fail to parse.
+if (typeof Array.prototype.findLast !== 'function') {
+  Object.defineProperty(Array.prototype, 'findLast', {
+    configurable: true,
+    writable: true,
+    value(predicate, thisArg) {
+      for (let index = this.length - 1; index >= 0; index -= 1) {
+        if (predicate.call(thisArg, this[index], index, this)) return this[index];
+      }
+      return undefined;
+    }
+  });
+}
+if (typeof Array.prototype.findLastIndex !== 'function') {
+  Object.defineProperty(Array.prototype, 'findLastIndex', {
+    configurable: true,
+    writable: true,
+    value(predicate, thisArg) {
+      for (let index = this.length - 1; index >= 0; index -= 1) {
+        if (predicate.call(thisArg, this[index], index, this)) return index;
+      }
+      return -1;
+    }
+  });
+}
+
 if (!window.__amllLyricsBooted) {
   window.__amllLyricsBooted = true;
   boot();
@@ -18,15 +45,13 @@ if (!window.__amllLyricsBooted) {
 
 function boot() {
   const bridge = createPlayerBridge();
-  let entryButton = null;
   const overlay = createOverlay({
     bridge,
     onDiagnostic: report,
-    onClosed: () => syncEntry(),
     onOpenSettings: () => settings.open()
   });
   const settings = createSettings({
-    version: '0.3.0',
+    version: '0.4.0',
     resolvePath: (fileName) => dataPath().then((base) => (base ? base.replace(/[\\/]+$/, '') + '/' + fileName : '')),
     onApply: (values, reason) => {
       overlay.applySettings(values);
@@ -38,11 +63,6 @@ function boot() {
   window.__amllDiag = report;
   window.__amllWriteDiag = writeDiag;
 
-  function syncEntry() {
-    if (!entryButton) return;
-    entryButton.classList.toggle('amll-entry-on', overlay.isOpen());
-  }
-
   watchErrors(report);
   whenBodyReady(() => {
     bridge.start();
@@ -52,31 +72,15 @@ function boot() {
     whenViewportReady(() => {
       // The client replaces its own document content during startup, which drops
       // anything appended to documentElement before that.
+      // The page is opened the way the client's own playbar opens its player:
+      // from the track info, not from chrome the plugin adds on top.
       injectStyles();
-      entryButton = createEntryButton(() => {
-        report({ event: 'entry-click' });
-        injectStyles();
-        overlay.toggle();
-        syncEntry();
-      });
-      entryButton.addEventListener('contextmenu', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        settings.open();
-      });
-      syncEntry();
-      temporaryDomProbe();
       report({
         event: 'ready',
         hasBetterncm: Boolean(window.betterncm),
         hasNcm: Boolean(window.betterncm && window.betterncm.ncm),
         styled: Boolean(document.getElementById('amll-lyrics-style')),
-        viewport: [window.innerWidth, window.innerHeight],
-        button: entryButton
-          ? (function (rect) {
-              return [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)];
-            })(entryButton.getBoundingClientRect())
-          : null
+        viewport: [window.innerWidth, window.innerHeight]
       });
     });
   });
@@ -90,7 +94,6 @@ function boot() {
       }
       if (event.key === 'Escape' && overlay.isOpen()) {
         overlay.close();
-        syncEntry();
         event.stopPropagation();
         return;
       }
@@ -99,7 +102,6 @@ function boot() {
         event.preventDefault();
         injectStyles();
         overlay.toggle();
-        syncEntry();
       }
     };
 
@@ -150,7 +152,6 @@ function boot() {
       if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
       injectStyles();
       overlay.open();
-      syncEntry();
     };
     document.addEventListener('click', onPointer, true);
   }
@@ -262,24 +263,6 @@ function whenViewportReady(callback) {
     clearInterval(timer);
     callback();
   }, 150);
-}
-
-function createEntryButton(onClick) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'amll-entry';
-  button.title = 'Apple Music 风格歌词（Ctrl+Alt+L）';
-  button.setAttribute('aria-label', '打开 Apple Music 风格歌词');
-  button.innerHTML =
-    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
-    '<path d="M5 8.2h9.4M5 12h6.4M5 15.8h9.4" fill="none" stroke="currentColor" ' +
-    'stroke-width="1.9" stroke-linecap="round"/>' +
-    '<circle cx="18.2" cy="8" r="1.6" fill="currentColor"/>' +
-    '<circle cx="18.2" cy="15.6" r="1.6" fill="currentColor"/>' +
-    '</svg>';
-  button.addEventListener('click', onClick);
-  document.body.appendChild(button);
-  return button;
 }
 
 // betterncm.app.getDataPath() resolves to a promise in this build, so the path is

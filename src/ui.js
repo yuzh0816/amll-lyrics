@@ -13,10 +13,25 @@ const SIZE_PRESET = {
   huge: 'huge'
 };
 
+// InfLink reports the repeat mode the way the client names it; the page uses its
+// own enum.
+const REPEAT_MODE = { none: 'off', one: 'one', all: 'all' };
+
 const CSS_ID = 'amll-player-style';
 
 export function createUiBridge(options) {
-  const { onDiagnostic, onPlay, onNext, onPrevious, onSeek } = options || {};
+  const {
+    onDiagnostic,
+    onClose,
+    onOpenSettings,
+    onPlayOrPause,
+    onNext,
+    onPrevious,
+    onSeek,
+    onToggleShuffle,
+    onCycleRepeat,
+    onVolume
+  } = options || {};
 
   let api = null;
   let mounted = false;
@@ -45,10 +60,23 @@ export function createUiBridge(options) {
     // The page reads its playback position from a derived atom that is pinned to
     // 0 while the lyric page is considered closed.
     api.set({ isLyricPageOpenedAtom: true, hideLyricViewAtom: false });
-    api.on('onPlayOrResumeAtom', () => onPlay && onPlay());
+    // Every control on this page is the library's own; the plugin only answers
+    // the callbacks. The bar above the cover is the control thumb, which is what
+    // closes the lyric page in AMLL Player.
+    api.on('onClickControlThumbAtom', () => onClose && onClose());
+    api.on('onRequestOpenMenuAtom', () => onOpenSettings && onOpenSettings());
+    api.on('onPlayOrResumeAtom', () => onPlayOrPause && onPlayOrPause());
     api.on('onRequestNextSongAtom', () => onNext && onNext());
     api.on('onRequestPrevSongAtom', () => onPrevious && onPrevious());
     api.on('onSeekPositionAtom', (position) => onSeek && onSeek(position));
+    // The library hands the click back as a LyricLineMouseEvent carrying the
+    // clicked line's time, which is all a seek needs.
+    api.on('onLyricLineClickAtom', (event) => {
+      if (event && typeof event.time === 'number' && onSeek) onSeek(event.time);
+    });
+    api.on('onToggleShuffleAtom', () => onToggleShuffle && onToggleShuffle());
+    api.on('onCycleRepeatModeAtom', () => onCycleRepeat && onCycleRepeat());
+    api.on('onChangeVolumeAtom', (volume) => onVolume && onVolume(volume));
     mounted = true;
     report({ event: 'ui-mounted' });
     return true;
@@ -77,11 +105,9 @@ export function createUiBridge(options) {
       showBottomControlAtom: values.showControls !== 'off',
       lyricFontWeightAtom: Number(values.weight) || 600,
       lyricLetterSpacingAtom: Number(values.spacing) || 0,
-      // This window is short enough that AMLL's auto layout collapses the cover
-      // slot; the normal layout keeps the artwork next to the track info.
-      verticalCoverLayoutAtom: 'force-normal',
-      // "mesh" paints the cover at full brightness, which leaves white lyrics on a
-      // pale background. AMLL's css-bg mode takes the gradient below instead.
+      // AMLL's layout blends with `mix-blend-mode: plus-lighter`, so a bright
+      // background washes the artwork and the lyrics out. The library's css-bg
+      // renderer takes this property instead, and it has to be dark.
       lyricBackgroundRendererAtom: { renderer: 'css-bg' }
     };
     set(next);
@@ -128,6 +154,17 @@ export function createUiBridge(options) {
     },
     setPlaying(playing) {
       set({ musicPlayingAtom: Boolean(playing) });
+    },
+    // The transport state the client owns, mirrored onto the page's icons.
+    setPlayMode(mode) {
+      set({
+        isShuffleActiveAtom: Boolean(mode && mode.shuffle),
+        repeatModeAtom: REPEAT_MODE[mode && mode.repeat] || 'off'
+      });
+    },
+    setVolume(volume) {
+      const level = Number(volume);
+      if (!isNaN(level)) set({ musicVolumeAtom: Math.min(1, Math.max(0, level)) });
     },
     get ready() {
       return mounted;
