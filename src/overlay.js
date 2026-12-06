@@ -187,6 +187,39 @@ export function createOverlay(options) {
     if (playlist) playlist.setCurrent(song && song.id);
     if (!song && host) host.setAttribute('data-empty', 'true');
     else if (host) host.removeAttribute('data-empty');
+    updateBandColor(song && song.cover);
+  }
+
+  /**
+   * The drag band at the top of the page is painted by CSS, not by the page, so
+   * it takes its colour from the artwork. The background renderer darkens the
+   * top of the page, so the sample is darkened by the same amount: a raw cover
+   * average is far brighter than the strip it has to hide.
+   */
+  function updateBandColor(cover) {
+    if (!root) return;
+    if (!cover || root.dataset.bandCover === cover) return;
+    root.dataset.bandCover = cover;
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 1;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0, 1, 1);
+        const pixel = context.getImageData(0, 0, 1, 1).data;
+        const darken = (value) => Math.round(value * 0.3 + 10);
+        root.style.setProperty(
+          '--amll-band-rgb',
+          darken(pixel[0]) + ', ' + darken(pixel[1]) + ', ' + darken(pixel[2])
+        );
+      } catch (error) {
+        /* A cross-origin cover taints the canvas: the default grey stays. */
+      }
+    };
+    image.src = cover;
   }
 
   function loadLyrics(song) {
@@ -410,8 +443,11 @@ export function createOverlay(options) {
     const node = root;
     closeTimer = setTimeout(() => {
       node.classList.remove(OPEN_CLASS);
-      // The transition is over: the hidden page has to stop animating.
-      if (ui && ui.ready) ui.unmount();
+      // The page stays mounted but idle: our frame loop is stopped and the
+      // background drops to CLOSED_FPS. Rebuilding it on every open cost a
+      // second of flat background and a shader compile, which is the stutter at
+      // the start of the slide.
+      if (ui && ui.ready) ui.setPageOpen(false);
     }, Math.round(520 * animScale));
     cancelAnimationFrame(frame);
     frame = 0;
