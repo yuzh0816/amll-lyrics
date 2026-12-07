@@ -53,28 +53,33 @@
 }
 
 .amll-root.amll-open.amll-shown .amll-ui {
+  pointer-events: none;
+}
+
+/* The page's background is a canvas (._8f42YG_background > canvas,
+   pointer-events: none) that fills the whole page, so the page paints right up to
+   y=0 and the band shows the same blurred artwork as the rest of the page rather
+   than a flat slab of colour.
+   The window drag is asked for with the browser's own app-region handling over
+   the band: the client moves its window that way and this CEF build ignores
+   synthetic mouse events on the title bar, so it is the only route here. */
+.amll-ui .UjzbJG_autoLyricLayout {
+  pointer-events: none;
+}
+
+.amll-ui .-DaA0W_horizontalLayout {
   pointer-events: auto;
 }
 
-/* The page covers the client's own drag handle, and this CEF build ignores
-   \`-webkit-app-region\`, so the top band of the page is see-through for the
-   pointer: the press lands on the client's title bar underneath and the window
-   moves exactly like it does without the page. The band is painted by ::before
-   (cover colour) so the page still looks edge to edge, and .amll-ui is clipped
-   below it so nothing of the page swallows the press. */
-.amll-root::before {
-  content: '';
+.amll-band-region {
   position: absolute;
+  top: 0;
   left: 0;
   right: 0;
-  top: 0;
   height: var(--amll-band, 40px);
-  z-index: 3;
-  /* See-through for the pointer: the press has to reach the client's own title
-     bar underneath, which is what moves the window. */
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(34, 34, 34, .96), rgba(34, 34, 34, .82));
-  background: linear-gradient(180deg, rgba(var(--amll-band-rgb, 34, 34, 34), .96), rgba(var(--amll-band-rgb, 34, 34, 34), .8));
+  z-index: 4;
+  background: transparent;
+  -webkit-app-region: drag;
 }
 
 /* The page is AMLL Player's own component tree; this layer only frames it. */
@@ -82,9 +87,6 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  /* Below the drag band: hit testing starts where the client's own drag handle
-     ends. */
-  clip-path: inset(var(--amll-band, 40px) 0 0 0);
   /* AMLL Player puts 12px on :root (packages/player/src/styles.css) and every
      control in the component tree is sized in em from there. */
   font-size: 12px;
@@ -3866,6 +3868,7 @@
     const { bridge, onDiagnostic, onOpenSettings } = options;
     let root = null;
     let host = null;
+    let bandRegion = null;
     let statusNode = null;
     let ui = null;
     let frame = 0;
@@ -3899,6 +3902,7 @@
       root.setAttribute("role", "dialog");
       root.setAttribute("aria-label", "AMLL \u6B4C\u8BCD");
       host = el2("div", "amll-ui", root);
+      bandRegion = el2("div", "amll-band-region", root);
       statusNode = el2("div", "amll-status", root);
       playlist = createPlaylist({
         onDiagnostic,
@@ -4005,31 +4009,6 @@
       if (playlist) playlist.setCurrent(song && song.id);
       if (!song && host) host.setAttribute("data-empty", "true");
       else if (host) host.removeAttribute("data-empty");
-      updateBandColor(song && song.cover);
-    }
-    function updateBandColor(cover) {
-      if (!root) return;
-      if (!cover || root.dataset.bandCover === cover) return;
-      root.dataset.bandCover = cover;
-      const image = new Image();
-      image.crossOrigin = "anonymous";
-      image.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = 1;
-          canvas.height = 1;
-          const context = canvas.getContext("2d");
-          context.drawImage(image, 0, 0, 1, 1);
-          const pixel = context.getImageData(0, 0, 1, 1).data;
-          const darken = (value) => Math.round(value * 0.3 + 10);
-          root.style.setProperty(
-            "--amll-band-rgb",
-            darken(pixel[0]) + ", " + darken(pixel[1]) + ", " + darken(pixel[2])
-          );
-        } catch (error) {
-        }
-      };
-      image.src = cover;
     }
     function loadLyrics(song) {
       if (!song || !song.id) {
@@ -5113,7 +5092,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.7.4",
+      version: "0.7.5",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;
