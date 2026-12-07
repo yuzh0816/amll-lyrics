@@ -24,9 +24,9 @@
 //
 // Without InfLink the plugin still shows lyrics, it just cannot follow playback.
 
-import { getStore, subscribe as subscribeStore } from './queue.js';
+import { getStore } from './queue.js';
 
-const SAMPLE_INTERVAL = 150;
+const SAMPLE_INTERVAL = 100;
 const INFLINK_WAIT = 500;
 const INFLINK_TRIES = 40;
 
@@ -40,29 +40,6 @@ const JUMP_MS = 1200;
 // made line changes look like they stop and go.
 const SLEW = 0.3;
 
-/**
- * The play state the client's own transport is drawn from.
- *
- * Asking the client through getPlaybackStatus() is the slow path: on a keyboard
- * pause it keeps answering "Playing" for about 600 ms, because the client fades
- * the audio out first. Its redux store, which its playbar icon is rendered from,
- * flips playingState right away (1 = paused, 2 = playing), so that is what the
- * page follows. The store is read through src/queue.js, which already locates it.
- */
-function storePlaying() {
-  const store = getStore();
-  if (!store) return null;
-  let playing = null;
-  try {
-    playing = store.getState().playing;
-  } catch (error) {
-    return null;
-  }
-  const state = playing && playing.playingState;
-  if (state === 2) return true;
-  if (state === 1) return false;
-  return null;
-}
 
 function ncm() {
   const api = window.betterncm;
@@ -253,9 +230,9 @@ export function createPlayerBridge() {
   // decide it: right after a pause the client keeps reporting a moving position
   // for ~300 ms while its audio fades out, and treating that as "still playing"
   // flipped the page back to the play icon for half a second.
-  let pausedSince = 0;
-  let pausedAtPosition = 0;
   let advanceStreak = 0;
+  let lastAdvanceAt = 0;
+  let lastRawPosition = -1;
   // Last transport word the client answered with. Logged when it changes: it is
   // the only record of when the client itself reacted to a command.
   let lastStatusWord = null;
@@ -337,27 +314,18 @@ export function createPlayerBridge() {
 
     const held = performance.now() < holdUntil;
     if (held) advanceStreak = 0;
-    if (state.playing) {
-      pausedSince = 0;
-    } else if (!pausedSince) {
-      pausedSince = performance.now();
-      pausedAtPosition = state.positionMs;
-    }
 
-    const fromStore = storePlaying();
+    const now = performance.now();
+    const moving = state.positionMs > lastRawPosition + 20;
+    if (moving || changed) lastAdvanceAt = now;
+    lastRawPosition = state.positionMs;
+
+    const fromStore = confirmedStorePlaying(now);
     let playing;
     if (held) playing = holdValue;
     else if (fromStore !== null) playing = fromStore;
     else if (eventPlaying === true || state.playing) playing = true;
-    // The client keeps reporting a forward-moving position for ~300 ms after a
-    // pause (its audio fades out), which used to be read as "still playing" and
-    // flipped the page back to the play icon for half a second. Only a long,
-    // unmistakable contradiction overrules the reported state now.
-    else if (pausedSince > 0 && state.positionMs - pausedAtPosition > 2500 && performance.now() - pausedSince > 2000) {
-      playing = true;
-    } else {
-      playing = false;
-    }
+    else playing = false;
 
     song = state.song;
     statusText = state.statusText || '';
@@ -369,40 +337,59 @@ export function createPlayerBridge() {
     if (changed) song.changedAt = performance.now();
     const resumed = playing && !playingNow;
     clockSetPlaying(playing);
-    // A resume comes back at the position the client faded out at, up to a second
-    // ahead of the frozen clock: adopt it instead of slewing through it.
     clockReport(state.positionMs, changed || resumed);
   }
 
 
-  let storeSubscribed = false;
+
+
+  let storeCandidate = null;
+  let storeCandidateSince = 0;
+  let storeCandidateAt = 0;
 
   /**
-   * Subscribe to the client store once it can be found. The bridge starts before
-   * the client has necessarily mounted its tree, so this keeps trying (the
-   * sampler calls it) instead of giving up on the first miss.
+   * The play state the client's own transport is drawn from.
+   *
+   * Its published status is refreshed on a one second timer, so a keyboard pause
+   * takes about that long to show up there. Its redux store flips playingState
+   * (1 = paused, 2 = playing) as soon as the native player reports, roughly 600 ms
+   * earlier, but it also flickers while a stream rebuffers. So a store value is
+   * only believed once it holds still for a while, and a pause additionally has
+   * to show a timeline that stopped moving.
    */
-  function ensureStoreSubscription() {
-    if (storeSubscribed) return;
-    if (!getStore()) return;
+  function storePlayState() {
+    const store = getStore();
+    if (!store) return null;
+    let playing = null;
     try {
-      subscribeStore(() => {
-        const next = storePlaying();
-        if (next === null || performance.now() < holdUntil) return;
-        if (next === playingNow) return;
-        clockSetPlaying(next);
-        if (onDiagnosticHook) {
-          onDiagnosticHook({ event: 'store-playing', playing: next, at: Math.round(clockRead()) });
-        }
-      });
-      storeSubscribed = true;
+      playing = store.getState().playing;
     } catch (error) {
-      storeSubscribed = false;
+      return null;
     }
+    const state = playing && playing.playingState;
+    if (state === 2) return true;
+    if (state === 1) return false;
+    return null;
+  }
+
+  function confirmedStorePlaying(now) {
+    const value = storePlayState();
+    if (value === null) {
+      storeCandidate = null;
+      return null;
+    }
+    if (value !== storeCandidate) {
+      storeCandidate = value;
+      storeCandidateAt = now;
+      if (onDiagnosticHook) onDiagnosticHook({ event: "store-raw", value: value });
+    }
+    storeCandidateSince = now - storeCandidateAt;
+    if (value) return storeCandidateSince >= 100 ? true : null;
+    const still = now - lastAdvanceAt >= 120;
+    return storeCandidateSince >= 150 || (still && storeCandidateSince >= 100) ? false : null;
   }
 
   function sampleNow() {
-    ensureStoreSubscription();
     if (infLink) {
       apply(readInfLink(infLink));
       return;
@@ -479,7 +466,6 @@ export function createPlayerBridge() {
     },
     start() {
       sampleNow();
-      ensureStoreSubscription();
       stopWatching = createInfLinkWatcher((api) => {
         attach(api);
         sampleNow();
@@ -498,9 +484,9 @@ export function createPlayerBridge() {
      * Called right after the page issued a play/pause command: makes that value
      * authoritative for HOLD_MS, so a stale read-back cannot flip the icons back.
      */
-    holdPlaying(value) {
+    holdPlaying(value, durationMs) {
       holdValue = Boolean(value);
-      holdUntil = performance.now() + HOLD_MS;
+      holdUntil = performance.now() + (durationMs || HOLD_MS);
       advanceStreak = 0;
       lastDelta = 0;
       eventPlaying = null;
@@ -517,6 +503,7 @@ export function createPlayerBridge() {
     get debug() {
       return {
         streak: advanceStreak,
+        stall: Math.round(performance.now() - lastAdvanceAt),
         delta: Math.round(lastDelta),
         advanced: lastAdvanced,
         drift: driftMs,

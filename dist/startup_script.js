@@ -4264,25 +4264,11 @@
   }
 
   // src/player.js
-  var SAMPLE_INTERVAL = 150;
+  var SAMPLE_INTERVAL = 100;
   var INFLINK_WAIT = 500;
   var INFLINK_TRIES = 40;
   var JUMP_MS = 1200;
   var SLEW = 0.3;
-  function storePlaying() {
-    const store = getStore();
-    if (!store) return null;
-    let playing = null;
-    try {
-      playing = store.getState().playing;
-    } catch (error) {
-      return null;
-    }
-    const state = playing && playing.playingState;
-    if (state === 2) return true;
-    if (state === 1) return false;
-    return null;
-  }
   function ncm() {
     const api = window.betterncm;
     return api && api.ncm ? api.ncm : null;
@@ -4436,9 +4422,9 @@
     let eventPlaying = null;
     let driftMs = 0;
     let rewindMs = 0;
-    let pausedSince = 0;
-    let pausedAtPosition = 0;
     let advanceStreak = 0;
+    let lastAdvanceAt = 0;
+    let lastRawPosition = -1;
     let lastStatusWord = null;
     let lastDelta = 0;
     let lastAdvanced = false;
@@ -4502,22 +4488,16 @@
       lastAdvanced = advanced;
       const held = performance.now() < holdUntil;
       if (held) advanceStreak = 0;
-      if (state.playing) {
-        pausedSince = 0;
-      } else if (!pausedSince) {
-        pausedSince = performance.now();
-        pausedAtPosition = state.positionMs;
-      }
-      const fromStore = storePlaying();
+      const now = performance.now();
+      const moving = state.positionMs > lastRawPosition + 20;
+      if (moving || changed) lastAdvanceAt = now;
+      lastRawPosition = state.positionMs;
+      const fromStore = confirmedStorePlaying(now);
       let playing;
       if (held) playing = holdValue;
       else if (fromStore !== null) playing = fromStore;
       else if (eventPlaying === true || state.playing) playing = true;
-      else if (pausedSince > 0 && state.positionMs - pausedAtPosition > 2500 && performance.now() - pausedSince > 2e3) {
-        playing = true;
-      } else {
-        playing = false;
-      }
+      else playing = false;
       song = state.song;
       statusText = state.statusText || "";
       if (statusText !== lastStatusWord) {
@@ -4530,27 +4510,40 @@
       clockSetPlaying(playing);
       clockReport(state.positionMs, changed || resumed);
     }
-    let storeSubscribed = false;
-    function ensureStoreSubscription() {
-      if (storeSubscribed) return;
-      if (!getStore()) return;
+    let storeCandidate = null;
+    let storeCandidateSince = 0;
+    let storeCandidateAt = 0;
+    function storePlayState() {
+      const store = getStore();
+      if (!store) return null;
+      let playing = null;
       try {
-        subscribe(() => {
-          const next = storePlaying();
-          if (next === null || performance.now() < holdUntil) return;
-          if (next === playingNow) return;
-          clockSetPlaying(next);
-          if (onDiagnosticHook) {
-            onDiagnosticHook({ event: "store-playing", playing: next, at: Math.round(clockRead()) });
-          }
-        });
-        storeSubscribed = true;
+        playing = store.getState().playing;
       } catch (error) {
-        storeSubscribed = false;
+        return null;
       }
+      const state = playing && playing.playingState;
+      if (state === 2) return true;
+      if (state === 1) return false;
+      return null;
+    }
+    function confirmedStorePlaying(now) {
+      const value = storePlayState();
+      if (value === null) {
+        storeCandidate = null;
+        return null;
+      }
+      if (value !== storeCandidate) {
+        storeCandidate = value;
+        storeCandidateAt = now;
+        if (onDiagnosticHook) onDiagnosticHook({ event: "store-raw", value });
+      }
+      storeCandidateSince = now - storeCandidateAt;
+      if (value) return storeCandidateSince >= 100 ? true : null;
+      const still = now - lastAdvanceAt >= 120;
+      return storeCandidateSince >= 150 || still && storeCandidateSince >= 100 ? false : null;
     }
     function sampleNow() {
-      ensureStoreSubscription();
       if (infLink) {
         apply(readInfLink(infLink));
         return;
@@ -4620,7 +4613,6 @@
       },
       start() {
         sampleNow();
-        ensureStoreSubscription();
         stopWatching = createInfLinkWatcher((api) => {
           attach(api);
           sampleNow();
@@ -4639,9 +4631,9 @@
        * Called right after the page issued a play/pause command: makes that value
        * authoritative for HOLD_MS, so a stale read-back cannot flip the icons back.
        */
-      holdPlaying(value) {
+      holdPlaying(value, durationMs) {
         holdValue = Boolean(value);
-        holdUntil = performance.now() + HOLD_MS;
+        holdUntil = performance.now() + (durationMs || HOLD_MS);
         advanceStreak = 0;
         lastDelta = 0;
         eventPlaying = null;
@@ -4658,6 +4650,7 @@
       get debug() {
         return {
           streak: advanceStreak,
+          stall: Math.round(performance.now() - lastAdvanceAt),
           delta: Math.round(lastDelta),
           advanced: lastAdvanced,
           drift: driftMs,
@@ -5257,7 +5250,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.7.8",
+      version: "0.7.9",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

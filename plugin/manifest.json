@@ -2,7 +2,7 @@
     "manifest_version":  1,
     "name":  "AMLL Lyrics",
     "slug":  "amll-lyrics",
-    "version":  "0.7.8",
+    "version":  "0.7.9",
     "author":  "yuzh0816",
     "description":  "Apple Music-like Lyrics player for NetEase Cloud Music, on top of NextNCM.",
     "ncm3-compatible":  true,
