@@ -88,14 +88,15 @@
   color: #fff;
 }
 
-/* AMLL Player scales its whole control column down on short windows: at 752 CSS
-   px of height its `max-height: 768px` rules land all at once, which drops the
-   layout to .8em, the toggle buttons to 3em, the skip icons to scale(1.5) and the
-   play icon to scale(.8) - less than half of what the player shows in a normal
-   window. The plugin window is 1206x752, so every one of those fired. Restore the
-   sizes the player uses when it has room, which is the look the page is a copy of.
-   These selectors carry one extra class so they win whatever order the two
-   stylesheets end up in. */
+/* AMLL Player scales its control column down on short windows: at 752 CSS px of
+   height its `max-height: 768px` rules land all at once, which drops the layout
+   to .8em, the toggle buttons to 3em, the skip icons to scale(1.5) and the play
+   icon to scale(.8) - about 40% smaller than the player shows when it has room.
+   The plugin window is 1206x752, so all of those fired at once.
+   Here the column keeps the player's proportions: the same play-to-skip ratio
+   (0.8:1.5) and the same 4em toggle buttons, just one step larger than the
+   compact preset so they read at this window size. The extra `.amll-ui` class
+   makes these win whatever order the two stylesheets end up in. */
 .amll-ui .-DaA0W_horizontalLayout {
   font-size: 1em;
 }
@@ -106,12 +107,14 @@
   height: 4em;
 }
 
+/* 1.5 x 1.25 and 0.8 x 1.25: the compact preset scaled up as a whole, so the
+   play icon never overpowers the skip buttons. */
 .amll-ui .UjzbJG_songMediaButton > svg {
-  transform: scale(3);
+  transform: scale(1.88);
 }
 
 .amll-ui .UjzbJG_songMediaPlayButton > svg {
-  transform: scale(2);
+  transform: scale(1);
 }
 
 .amll-status {
