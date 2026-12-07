@@ -88,6 +88,32 @@
   color: #fff;
 }
 
+/* AMLL Player scales its whole control column down on short windows: at 752 CSS
+   px of height its `max-height: 768px` rules land all at once, which drops the
+   layout to .8em, the toggle buttons to 3em, the skip icons to scale(1.5) and the
+   play icon to scale(.8) - less than half of what the player shows in a normal
+   window. The plugin window is 1206x752, so every one of those fired. Restore the
+   sizes the player uses when it has room, which is the look the page is a copy of.
+   These selectors carry one extra class so they win whatever order the two
+   stylesheets end up in. */
+.amll-ui .-DaA0W_horizontalLayout {
+  font-size: 1em;
+}
+
+.amll-ui ._6-mjea_toggleIconButton,
+.amll-ui ._6-mjea_toggleIconButton svg {
+  width: 4em;
+  height: 4em;
+}
+
+.amll-ui .UjzbJG_songMediaButton > svg {
+  transform: scale(3);
+}
+
+.amll-ui .UjzbJG_songMediaPlayButton > svg {
+  transform: scale(2);
+}
+
 .amll-status {
   position: absolute;
   left: 0;
