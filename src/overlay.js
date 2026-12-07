@@ -19,6 +19,7 @@ import { createPlaylist } from './playlist.js';
 
 const OPEN_CLASS = 'amll-open';
 const SHOWN_CLASS = 'amll-shown';
+const SLIDING_CLASS = 'amll-sliding';
 
 export function createOverlay(options) {
   const { bridge, onDiagnostic, onOpenSettings } = options;
@@ -32,6 +33,7 @@ export function createOverlay(options) {
   let lastFrameAt = 0;
   let lastPositionSent = -1;
   let closeTimer = 0;
+  let slideTimer = 0;
   let animScale = 1;
   let lastTransportAt = 0;
   let lastPushAt = 0;
@@ -456,12 +458,21 @@ export function createOverlay(options) {
     frame = requestAnimationFrame(tick);
   }
 
+  /** Promote the page for the length of a slide, then let it settle back. */
+  function scheduleSlideEnd() {
+    if (!root) return;
+    root.classList.add(SLIDING_CLASS);
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => root && root.classList.remove(SLIDING_CLASS), 700);
+  }
+
   function open() {
     if (!root) build();
     clearTimeout(closeTimer);
     if (root.classList.contains(OPEN_CLASS)) return;
 
     root.classList.add(OPEN_CLASS);
+    scheduleSlideEnd();
     // The fade needs one painted frame at the start value before the final
     // class lands, otherwise the browser skips the transition entirely.
     requestAnimationFrame(() => root.classList.add(SHOWN_CLASS));
@@ -508,6 +519,7 @@ export function createOverlay(options) {
       if (ui && ui.ready) ui.setPlaylistOpened(false);
     }
     root.classList.remove(SHOWN_CLASS);
+    scheduleSlideEnd();
     if (ui && ui.ready) ui.setPageOpen(false);
     const node = root;
     closeTimer = setTimeout(() => {

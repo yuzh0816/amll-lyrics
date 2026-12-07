@@ -37,6 +37,15 @@
   display: block;
 }
 
+/* The slide is the plugin's most visible animation and the page underneath is a
+   full-window component tree with blurred text in it: without its own layer the
+   browser re-rasterises that tree on every frame of the slide (measured 70 ms
+   frames). Promoting it for the duration turns the slide into a layer move. */
+.amll-root.amll-sliding {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
 .amll-root.amll-open.amll-shown {
   /* The page itself never takes the pointer: only .amll-ui does, and that layer
      starts below the drag band. */

@@ -42,6 +42,15 @@
   display: block;
 }
 
+/* The slide is the plugin's most visible animation and the page underneath is a
+   full-window component tree with blurred text in it: without its own layer the
+   browser re-rasterises that tree on every frame of the slide (measured 70 ms
+   frames). Promoting it for the duration turns the slide into a layer move. */
+.amll-root.amll-sliding {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
 .amll-root.amll-open.amll-shown {
   /* The page itself never takes the pointer: only .amll-ui does, and that layer
      starts below the drag band. */
@@ -3911,6 +3920,7 @@
   // src/overlay.js
   var OPEN_CLASS = "amll-open";
   var SHOWN_CLASS = "amll-shown";
+  var SLIDING_CLASS = "amll-sliding";
   function createOverlay(options) {
     const { bridge, onDiagnostic, onOpenSettings } = options;
     let root = null;
@@ -3922,6 +3932,7 @@
     let lastFrameAt = 0;
     let lastPositionSent = -1;
     let closeTimer = 0;
+    let slideTimer = 0;
     let animScale = 1;
     let lastTransportAt = 0;
     let lastPushAt = 0;
@@ -4253,11 +4264,18 @@
       tickWork += performance.now() - now;
       frame = requestAnimationFrame(tick);
     }
+    function scheduleSlideEnd() {
+      if (!root) return;
+      root.classList.add(SLIDING_CLASS);
+      clearTimeout(slideTimer);
+      slideTimer = setTimeout(() => root && root.classList.remove(SLIDING_CLASS), 700);
+    }
     function open() {
       if (!root) build();
       clearTimeout(closeTimer);
       if (root.classList.contains(OPEN_CLASS)) return;
       root.classList.add(OPEN_CLASS);
+      scheduleSlideEnd();
       requestAnimationFrame(() => root.classList.add(SHOWN_CLASS));
       bridge.resample();
       const cover = bridge.song && bridge.song.cover;
@@ -4297,6 +4315,7 @@
         if (ui && ui.ready) ui.setPlaylistOpened(false);
       }
       root.classList.remove(SHOWN_CLASS);
+      scheduleSlideEnd();
       if (ui && ui.ready) ui.setPageOpen(false);
       const node = root;
       closeTimer = setTimeout(() => {
@@ -5377,7 +5396,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.8.5",
+      version: "0.8.6",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;
