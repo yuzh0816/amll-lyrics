@@ -24,6 +24,8 @@
 //
 // Without InfLink the plugin still shows lyrics, it just cannot follow playback.
 
+import { getStore, subscribe as subscribeStore } from './queue.js';
+
 const SAMPLE_INTERVAL = 150;
 const INFLINK_WAIT = 500;
 const INFLINK_TRIES = 40;
@@ -37,6 +39,30 @@ const JUMP_MS = 1200;
 // backwards time jump as a seek and snaps its scroll animation, which is what
 // made line changes look like they stop and go.
 const SLEW = 0.3;
+
+/**
+ * The play state the client's own transport is drawn from.
+ *
+ * Asking the client through getPlaybackStatus() is the slow path: on a keyboard
+ * pause it keeps answering "Playing" for about 600 ms, because the client fades
+ * the audio out first. Its redux store, which its playbar icon is rendered from,
+ * flips playingState right away (1 = paused, 2 = playing), so that is what the
+ * page follows. The store is read through src/queue.js, which already locates it.
+ */
+function storePlaying() {
+  const store = getStore();
+  if (!store) return null;
+  let playing = null;
+  try {
+    playing = store.getState().playing;
+  } catch (error) {
+    return null;
+  }
+  const state = playing && playing.playingState;
+  if (state === 2) return true;
+  if (state === 1) return false;
+  return null;
+}
 
 function ncm() {
   const api = window.betterncm;
@@ -318,8 +344,10 @@ export function createPlayerBridge() {
       pausedAtPosition = state.positionMs;
     }
 
+    const fromStore = storePlaying();
     let playing;
     if (held) playing = holdValue;
+    else if (fromStore !== null) playing = fromStore;
     else if (eventPlaying === true || state.playing) playing = true;
     // The client keeps reporting a forward-moving position for ~300 ms after a
     // pause (its audio fades out), which used to be read as "still playing" and
@@ -339,11 +367,42 @@ export function createPlayerBridge() {
     }
     sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
     if (changed) song.changedAt = performance.now();
+    const resumed = playing && !playingNow;
     clockSetPlaying(playing);
-    clockReport(state.positionMs, changed);
+    // A resume comes back at the position the client faded out at, up to a second
+    // ahead of the frozen clock: adopt it instead of slewing through it.
+    clockReport(state.positionMs, changed || resumed);
+  }
+
+
+  let storeSubscribed = false;
+
+  /**
+   * Subscribe to the client store once it can be found. The bridge starts before
+   * the client has necessarily mounted its tree, so this keeps trying (the
+   * sampler calls it) instead of giving up on the first miss.
+   */
+  function ensureStoreSubscription() {
+    if (storeSubscribed) return;
+    if (!getStore()) return;
+    try {
+      subscribeStore(() => {
+        const next = storePlaying();
+        if (next === null || performance.now() < holdUntil) return;
+        if (next === playingNow) return;
+        clockSetPlaying(next);
+        if (onDiagnosticHook) {
+          onDiagnosticHook({ event: 'store-playing', playing: next, at: Math.round(clockRead()) });
+        }
+      });
+      storeSubscribed = true;
+    } catch (error) {
+      storeSubscribed = false;
+    }
   }
 
   function sampleNow() {
+    ensureStoreSubscription();
     if (infLink) {
       apply(readInfLink(infLink));
       return;
@@ -420,6 +479,7 @@ export function createPlayerBridge() {
     },
     start() {
       sampleNow();
+      ensureStoreSubscription();
       stopWatching = createInfLinkWatcher((api) => {
         attach(api);
         sampleNow();

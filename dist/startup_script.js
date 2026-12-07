@@ -4269,6 +4269,20 @@
   var INFLINK_TRIES = 40;
   var JUMP_MS = 1200;
   var SLEW = 0.3;
+  function storePlaying() {
+    const store = getStore();
+    if (!store) return null;
+    let playing = null;
+    try {
+      playing = store.getState().playing;
+    } catch (error) {
+      return null;
+    }
+    const state = playing && playing.playingState;
+    if (state === 2) return true;
+    if (state === 1) return false;
+    return null;
+  }
   function ncm() {
     const api = window.betterncm;
     return api && api.ncm ? api.ncm : null;
@@ -4494,8 +4508,10 @@
         pausedSince = performance.now();
         pausedAtPosition = state.positionMs;
       }
+      const fromStore = storePlaying();
       let playing;
       if (held) playing = holdValue;
+      else if (fromStore !== null) playing = fromStore;
       else if (eventPlaying === true || state.playing) playing = true;
       else if (pausedSince > 0 && state.positionMs - pausedAtPosition > 2500 && performance.now() - pausedSince > 2e3) {
         playing = true;
@@ -4510,10 +4526,31 @@
       }
       sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
       if (changed) song.changedAt = performance.now();
+      const resumed = playing && !playingNow;
       clockSetPlaying(playing);
-      clockReport(state.positionMs, changed);
+      clockReport(state.positionMs, changed || resumed);
+    }
+    let storeSubscribed = false;
+    function ensureStoreSubscription() {
+      if (storeSubscribed) return;
+      if (!getStore()) return;
+      try {
+        subscribe(() => {
+          const next = storePlaying();
+          if (next === null || performance.now() < holdUntil) return;
+          if (next === playingNow) return;
+          clockSetPlaying(next);
+          if (onDiagnosticHook) {
+            onDiagnosticHook({ event: "store-playing", playing: next, at: Math.round(clockRead()) });
+          }
+        });
+        storeSubscribed = true;
+      } catch (error) {
+        storeSubscribed = false;
+      }
     }
     function sampleNow() {
+      ensureStoreSubscription();
       if (infLink) {
         apply(readInfLink(infLink));
         return;
@@ -4583,6 +4620,7 @@
       },
       start() {
         sampleNow();
+        ensureStoreSubscription();
         stopWatching = createInfLinkWatcher((api) => {
           attach(api);
           sampleNow();
@@ -5219,7 +5257,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.7.7",
+      version: "0.7.8",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;
