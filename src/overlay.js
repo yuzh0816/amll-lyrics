@@ -42,6 +42,10 @@ export function createOverlay(options) {
   let maxGap = 0;
   let pushes = 0;
   let lastPlaying = null;
+  // set while the play button is clicked on purpose to borrow its animation, so the
+  // click does not also send a play/pause command
+  let suppressTransportClick = false;
+  let transportCommandAt = 0;
   let playing = false;
   let loadedSongId = '';
   // The id currently loading, or the one that already failed: without this the
@@ -283,11 +287,34 @@ export function createOverlay(options) {
    * made a pause read as pause -> play -> pause.
    */
   function commandPlayPause() {
+    // The button's own animation already fired for this click; the simulated one
+    // must never send a second command.
+    if (suppressTransportClick) return;
     const next = !bridge.playing;
+    transportCommandAt = performance.now();
     bridge.holdPlaying(next, 700);
     pushPlaybackState();
     callInfLink(next ? 'play' : 'pause');
     if (onDiagnostic) onDiagnostic({ event: 'play-pause', value: next });
+  }
+
+  /**
+   * Let the AMLL play button play its own press animation.
+   *
+   * That animation only runs from the button's own click handler, so a toggle coming
+   * from anywhere else (the media key, the client's shortcut) used to change the icon
+   * with no animation at all. Clicking the button with the command suppressed reuses
+   * the animation exactly as AMLL wrote it.
+   */
+  function pressAnimation() {
+    const button = root ? root.querySelector('[class*="songMediaPlayButton"]') : null;
+    if (!button) return;
+    suppressTransportClick = true;
+    try {
+      button.click();
+    } finally {
+      suppressTransportClick = false;
+    }
   }
 
   function pushPlaybackState() {
@@ -312,6 +339,8 @@ export function createOverlay(options) {
         });
       }
       ui.setPlaying(isPlaying);
+      // A toggle that did not come from this page still gets the button animation.
+      if (performance.now() - transportCommandAt > 200) pressAnimation();
     }
     if (position !== lastPositionSent) {
       lastPositionSent = position;

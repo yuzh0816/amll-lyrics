@@ -3885,6 +3885,8 @@
     let maxGap = 0;
     let pushes = 0;
     let lastPlaying = null;
+    let suppressTransportClick = false;
+    let transportCommandAt = 0;
     let playing = false;
     let loadedSongId = "";
     let activeSongId = "";
@@ -4076,11 +4078,23 @@
       });
     }
     function commandPlayPause() {
+      if (suppressTransportClick) return;
       const next = !bridge.playing;
+      transportCommandAt = performance.now();
       bridge.holdPlaying(next, 700);
       pushPlaybackState();
       callInfLink(next ? "play" : "pause");
       if (onDiagnostic) onDiagnostic({ event: "play-pause", value: next });
+    }
+    function pressAnimation() {
+      const button = root ? root.querySelector('[class*="songMediaPlayButton"]') : null;
+      if (!button) return;
+      suppressTransportClick = true;
+      try {
+        button.click();
+      } finally {
+        suppressTransportClick = false;
+      }
     }
     function pushPlaybackState() {
       if (!ui || !ui.ready) return;
@@ -4100,6 +4114,7 @@
           });
         }
         ui.setPlaying(isPlaying);
+        if (performance.now() - transportCommandAt > 200) pressAnimation();
       }
       if (position !== lastPositionSent) {
         lastPositionSent = position;
@@ -5270,7 +5285,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.8.0",
+      version: "0.8.1",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;
