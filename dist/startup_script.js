@@ -149,6 +149,7 @@
  * ------------------------------------------------------------------------- */
 
 .amll-settings {
+  -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
   z-index: 2147483002;
@@ -456,6 +457,7 @@
  * ------------------------------------------------------------------------- */
 
 .amll-playlist {
+  -webkit-app-region: no-drag;
   position: absolute;
   top: 0;
   right: 0;
@@ -3775,7 +3777,7 @@
     close.setAttribute("aria-label", "\u5173\u95ED\u64AD\u653E\u5217\u8868");
     close.textContent = "\xD7";
     close.addEventListener("click", () => {
-      setOpen(false);
+      setOpen(false, "close-button");
       if (onClose) onClose();
     });
     head.appendChild(heading);
@@ -3862,7 +3864,7 @@
       if (refreshTimer) return;
       refreshTimer = setTimeout(refresh, 320);
     }
-    function setOpen(next) {
+    function setOpen(next, reason) {
       const value = Boolean(next);
       if (value === opened) return;
       opened = value;
@@ -3881,7 +3883,7 @@
         }
       } else {
         root.classList.remove("amll-playlist-shown");
-        report3({ event: "playlist", step: "close" });
+        report3({ event: "playlist", step: "close", reason: reason || "unknown" });
       }
     }
     function setCurrent(songId) {
@@ -3967,7 +3969,7 @@
           if (!target || !target.closest) return;
           if (target.closest(".amll-playlist")) return;
           if (target.closest('[aria-label="\u64AD\u653E\u5217\u8868"]')) return;
-          playlist.setOpen(false);
+          playlist.setOpen(false, "outside");
           if (ui && ui.ready) ui.setPlaylistOpened(false);
         },
         true
@@ -4291,7 +4293,7 @@
       if (!root) return;
       if (!root.classList.contains(OPEN_CLASS)) return;
       if (playlist && playlist.open) {
-        playlist.setOpen(false);
+        playlist.setOpen(false, "page-close");
         if (ui && ui.ready) ui.setPlaylistOpened(false);
       }
       root.classList.remove(SHOWN_CLASS);
@@ -5375,7 +5377,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.8.4",
+      version: "0.8.5",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

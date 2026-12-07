@@ -97,7 +97,7 @@ export function createOverlay(options) {
         // which made the queue feel dead to the mouse.
         if (target.closest('.amll-playlist')) return;
         if (target.closest('[aria-label="播放列表"]')) return;
-        playlist.setOpen(false);
+        playlist.setOpen(false, 'outside');
         if (ui && ui.ready) ui.setPlaylistOpened(false);
       },
       true
@@ -504,7 +504,7 @@ export function createOverlay(options) {
     if (!root) return;
     if (!root.classList.contains(OPEN_CLASS)) return;
     if (playlist && playlist.open) {
-      playlist.setOpen(false);
+      playlist.setOpen(false, 'page-close');
       if (ui && ui.ready) ui.setPlaylistOpened(false);
     }
     root.classList.remove(SHOWN_CLASS);

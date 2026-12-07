@@ -41,7 +41,7 @@ export function createPlaylist(options) {
   close.setAttribute('aria-label', '关闭播放列表');
   close.textContent = '×';
   close.addEventListener('click', () => {
-    setOpen(false);
+    setOpen(false, 'close-button');
     if (onClose) onClose();
   });
   head.appendChild(heading);
@@ -149,7 +149,7 @@ export function createPlaylist(options) {
     refreshTimer = setTimeout(refresh, 320);
   }
 
-  function setOpen(next) {
+  function setOpen(next, reason) {
     const value = Boolean(next);
     if (value === opened) return;
     opened = value;
@@ -173,7 +173,7 @@ export function createPlaylist(options) {
       }
     } else {
       root.classList.remove('amll-playlist-shown');
-      report({ event: 'playlist', step: 'close' });
+      report({ event: 'playlist', step: 'close', reason: reason || 'unknown' });
     }
   }
 
