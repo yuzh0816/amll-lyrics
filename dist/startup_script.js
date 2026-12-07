@@ -3789,6 +3789,7 @@
     let currentId = "";
     let refreshTimer = 0;
     let unsubscribe = subscribe(schedule);
+    let built = "";
     function report3(payload) {
       if (typeof onDiagnostic === "function") onDiagnostic(payload);
     }
@@ -3836,10 +3837,20 @@
         body.scrollTop = Math.max(0, target);
       }
     }
+    function signature(list) {
+      return list.length + "|" + list.map((item) => item.id).join(",");
+    }
     function refresh() {
       refreshTimer = 0;
+      const list = getQueue();
+      const next = signature(list);
+      if (next === built && body.children.length) {
+        report3({ event: "playlist", step: "build-skip", rows: list.length });
+        return;
+      }
+      built = next;
       const started = performance.now();
-      build(getQueue());
+      build(list);
       report3({
         event: "playlist",
         step: "build",
@@ -3849,7 +3860,7 @@
     }
     function schedule() {
       if (refreshTimer) return;
-      refreshTimer = setTimeout(refresh, 120);
+      refreshTimer = setTimeout(refresh, 320);
     }
     function setOpen(next) {
       const value = Boolean(next);
@@ -3877,7 +3888,12 @@
       const next = String(songId || "");
       if (next === currentId) return;
       currentId = next;
-      if (opened) schedule();
+      const previous = body.querySelector(".amll-playlist-row-active");
+      if (previous) previous.classList.remove("amll-playlist-row-active");
+      const current = getCurrentIndex(currentId || void 0);
+      const row = current >= 0 ? body.children[current] : null;
+      if (row) row.classList.add("amll-playlist-row-active");
+      if (opened && !body.children.length) schedule();
     }
     return {
       element: root,
@@ -3991,7 +4007,7 @@
         if (loadedLines.length) ui.setLines(loadedLines);
         lastPlaying = null;
         lastPositionSent = -1;
-        pushPlaybackState();
+        pushPlaybackState(true);
         syncTransport();
         return ui;
       }).catch((error) => {
@@ -4045,6 +4061,16 @@
       params.set("param", "1024y1024");
       return base + "?" + params.toString();
     }
+    let coverToken = 0;
+    function preloadCover(url, done) {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = done;
+      image.onerror = done;
+      image.src = url;
+      if (typeof image.decode === "function") image.decode().then(done, function() {
+      });
+    }
     function setTrack(song) {
       if (!ui) return;
       if (song && !song.cover) {
@@ -4060,7 +4086,12 @@
         const crisp = crispCover(song.cover);
         if (crisp !== song.cover) {
           if (onDiagnostic) onDiagnostic({ event: "cover", step: "crisp", value: crisp.slice(0, 90) });
-          song = { ...song, cover: crisp };
+          const token = coverToken += 1;
+          preloadCover(crisp, () => {
+            if (token !== coverToken) return;
+            if (onDiagnostic) onDiagnostic({ event: "cover", step: "swap" });
+            ui.setSong({ ...song, cover: crisp });
+          });
         }
       }
       ui.setSong(song);
@@ -4113,7 +4144,7 @@
       const next = !bridge.playing;
       transportCommandAt = performance.now();
       bridge.holdPlaying(next, 700);
-      pushPlaybackState();
+      pushPlaybackState(true);
       callInfLink(next ? "play" : "pause");
       if (onDiagnostic) onDiagnostic({ event: "play-pause", value: next });
     }
@@ -4127,7 +4158,8 @@
         suppressTransportClick = false;
       }
     }
-    function pushPlaybackState() {
+    const POSITION_MIN_MS = 16;
+    function pushPlaybackState(force) {
       if (!ui || !ui.ready) return;
       const position = Math.round(bridge.positionMs);
       const isPlaying = bridge.playing;
@@ -4147,7 +4179,8 @@
         ui.setPlaying(isPlaying);
         if (performance.now() - transportCommandAt > 200) pressAnimation();
       }
-      if (position !== lastPositionSent) {
+      const due = force || lastPositionSent < 0 || Math.abs(position - lastPositionSent) >= POSITION_MIN_MS;
+      if (position !== lastPositionSent && due) {
         lastPositionSent = position;
         pushes += 1;
         ui.setPosition(position);
@@ -4185,7 +4218,7 @@
         loadLyrics(null);
       }
       lastPushAt = now;
-      pushPlaybackState();
+      pushPlaybackState(false);
       if (now - lastTransportAt > 500) {
         lastTransportAt = now;
         syncTransport();
@@ -4301,7 +4334,7 @@
       refresh() {
         lastPositionSent = -1;
         lastPlaying = null;
-        pushPlaybackState();
+        pushPlaybackState(true);
       },
       get lines() {
         return loadedLines;
@@ -4572,6 +4605,8 @@
       return null;
     }
     let storeWatchTimer = 0;
+    let lastStoredSong = "";
+    let sampling = false;
     let storeCandidate = null;
     let storeCandidateAt = 0;
     let storeCandidateSince = 0;
@@ -4597,10 +4632,34 @@
         readable: true
       };
     }
+    function storeSongId() {
+      const store = getStore();
+      if (!store || typeof store.getState !== "function") return "";
+      try {
+        const state = store.getState();
+        const playing = state && state.playing;
+        const current = playing && (playing.curPlaying || playing.playingSong);
+        return String(current && (current.id || current.songId) || "");
+      } catch (error) {
+        return "";
+      }
+    }
     function watchStore() {
       if (storeWatchTimer) return;
       storeWatchTimer = setInterval(() => {
         const now = performance.now();
+        const storedSong = storeSongId();
+        if (storedSong && storedSong !== lastStoredSong) {
+          lastStoredSong = storedSong;
+          if (!sampling) {
+            sampling = true;
+            try {
+              sampleNow();
+            } finally {
+              sampling = false;
+            }
+          }
+        }
         const state = confirmedStorePlayState(now);
         if (now < holdUntil) {
           if (state.value !== null && state.value === holdValue) holdUntil = now;
@@ -5316,7 +5375,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.8.3",
+      version: "0.8.4",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

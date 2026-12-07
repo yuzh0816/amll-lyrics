@@ -142,7 +142,7 @@ export function createOverlay(options) {
         if (loadedLines.length) ui.setLines(loadedLines);
         lastPlaying = null;
         lastPositionSent = -1;
-        pushPlaybackState();
+        pushPlaybackState(true);
         syncTransport();
         return ui;
       })
@@ -214,6 +214,17 @@ export function createOverlay(options) {
     return base + '?' + params.toString();
   }
 
+  let coverToken = 0;
+
+  function preloadCover(url, done) {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = done;
+    image.onerror = done;
+    image.src = url;
+    if (typeof image.decode === 'function') image.decode().then(done, function () {});
+  }
+
   function setTrack(song) {
     if (!ui) return;
     if (song && !song.cover) {
@@ -229,7 +240,16 @@ export function createOverlay(options) {
       const crisp = crispCover(song.cover);
       if (crisp !== song.cover) {
         if (onDiagnostic) onDiagnostic({ event: 'cover', step: 'crisp', value: crisp.slice(0, 90) });
-        song = { ...song, cover: crisp };
+        // The artwork the client already shows is decoded, so the page gets the new
+        // song at once; the 1024 px one is decoded off the critical path and swapped
+        // in afterwards. Handing the big one over immediately was part of the stall
+        // when skipping tracks.
+        const token = (coverToken += 1);
+        preloadCover(crisp, () => {
+          if (token !== coverToken) return;
+          if (onDiagnostic) onDiagnostic({ event: 'cover', step: 'swap' });
+          ui.setSong({ ...song, cover: crisp });
+        });
       }
     }
     ui.setSong(song);
@@ -298,7 +318,7 @@ export function createOverlay(options) {
     const next = !bridge.playing;
     transportCommandAt = performance.now();
     bridge.holdPlaying(next, 700);
-    pushPlaybackState();
+    pushPlaybackState(true);
     callInfLink(next ? 'play' : 'pause');
     if (onDiagnostic) onDiagnostic({ event: 'play-pause', value: next });
   }
@@ -322,7 +342,12 @@ export function createOverlay(options) {
     }
   }
 
-  function pushPlaybackState() {
+  // ~60 Hz is what the lyric player and the progress bar actually need. Pushing a new
+  // position on every frame re-rendered the player subtree on every frame: measured
+  // ~5 ms of each frame while playing, which capped the page at about 55 fps.
+  const POSITION_MIN_MS = 16;
+
+  function pushPlaybackState(force) {
     if (!ui || !ui.ready) return;
     const position = Math.round(bridge.positionMs);
     const isPlaying = bridge.playing;
@@ -347,7 +372,8 @@ export function createOverlay(options) {
       // A toggle that did not come from this page still gets the button animation.
       if (performance.now() - transportCommandAt > 200) pressAnimation();
     }
-    if (position !== lastPositionSent) {
+    const due = force || lastPositionSent < 0 || Math.abs(position - lastPositionSent) >= POSITION_MIN_MS;
+    if (position !== lastPositionSent && due) {
       lastPositionSent = position;
       pushes += 1;
       ui.setPosition(position);
@@ -389,10 +415,10 @@ export function createOverlay(options) {
     }
 
     // The page's springs run between updates, but they follow a target that only
-    // moves when a new time arrives, so the updates go out with every frame -
-    // exactly like AMLL Player's own loop.
+    // moves when a new time arrives. Those updates are throttled to ~60 Hz in
+    // pushPlaybackState: see POSITION_MIN_MS.
     lastPushAt = now;
-    pushPlaybackState();
+    pushPlaybackState(false);
     // Play mode and volume come from native calls; polling them every frame is
     // wasted work and re-renders the whole control row.
     if (now - lastTransportAt > 500) {
@@ -527,7 +553,7 @@ export function createOverlay(options) {
     refresh() {
       lastPositionSent = -1;
       lastPlaying = null;
-      pushPlaybackState();
+      pushPlaybackState(true);
     },
     get lines() {
       return loadedLines;

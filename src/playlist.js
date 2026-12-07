@@ -61,6 +61,7 @@ export function createPlaylist(options) {
   // opened: a list of a few hundred rows laid out during the first animation frame is
   // what made the panel appear instead of slide.
   let unsubscribe = subscribe(schedule);
+  let built = '';
 
   function report(payload) {
     if (typeof onDiagnostic === 'function') onDiagnostic(payload);
@@ -118,10 +119,21 @@ export function createPlaylist(options) {
     }
   }
 
+  function signature(list) {
+    return list.length + '|' + list.map((item) => item.id).join(',');
+  }
+
   function refresh() {
     refreshTimer = 0;
+    const list = getQueue();
+    const next = signature(list);
+    if (next === built && body.children.length) {
+      report({ event: 'playlist', step: 'build-skip', rows: list.length });
+      return;
+    }
+    built = next;
     const started = performance.now();
-    build(getQueue());
+    build(list);
     report({
       event: 'playlist',
       step: 'build',
@@ -132,7 +144,9 @@ export function createPlaylist(options) {
 
   function schedule() {
     if (refreshTimer) return;
-    refreshTimer = setTimeout(refresh, 120);
+    // The client fires a few queue notifications around a track change; rebuilding
+    // 30 rows right then landed in the same frames as the switch itself.
+    refreshTimer = setTimeout(refresh, 320);
   }
 
   function setOpen(next) {
@@ -168,7 +182,12 @@ export function createPlaylist(options) {
     const next = String(songId || '');
     if (next === currentId) return;
     currentId = next;
-    if (opened) schedule();
+    const previous = body.querySelector('.amll-playlist-row-active');
+    if (previous) previous.classList.remove('amll-playlist-row-active');
+    const current = getCurrentIndex(currentId || undefined);
+    const row = current >= 0 ? body.children[current] : null;
+    if (row) row.classList.add('amll-playlist-row-active');
+    if (opened && !body.children.length) schedule();
   }
 
   return {

@@ -372,6 +372,8 @@ export function createPlayerBridge() {
   }
 
   let storeWatchTimer = 0;
+  let lastStoredSong = '';
+  let sampling = false;
   let storeCandidate = null;
   let storeCandidateAt = 0;
   let storeCandidateSince = 0;
@@ -412,11 +414,38 @@ export function createPlayerBridge() {
     };
   }
 
+  /** The song the client itself considers current, or '' when it cannot be read. */
+  function storeSongId() {
+    const store = getStore();
+    if (!store || typeof store.getState !== "function") return '';
+    try {
+      const state = store.getState();
+      const playing = state && state.playing;
+      const current = playing && (playing.curPlaying || playing.playingSong);
+      return String((current && (current.id || current.songId)) || '');
+    } catch (error) {
+      return '';
+    }
+  }
+
   /** Apply a confirmed store value the moment it is seen, without waiting for the sampler. */
   function watchStore() {
     if (storeWatchTimer) return;
     storeWatchTimer = setInterval(() => {
       const now = performance.now();
+      const storedSong = storeSongId();
+      if (storedSong && storedSong !== lastStoredSong) {
+        lastStoredSong = storedSong;
+        // Skip the wait for the next 100 ms tick: the client already knows.
+        if (!sampling) {
+          sampling = true;
+          try {
+            sampleNow();
+          } finally {
+            sampling = false;
+          }
+        }
+      }
       const state = confirmedStorePlayState(now);
       if (now < holdUntil) {
         // a command of ours stays in force until the client agrees with it
