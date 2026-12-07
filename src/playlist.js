@@ -57,7 +57,10 @@ export function createPlaylist(options) {
   let rows = [];
   let currentId = '';
   let refreshTimer = 0;
-  let unsubscribe = null;
+  // Subscribed from the start so the rows are already built by the time the panel is
+  // opened: a list of a few hundred rows laid out during the first animation frame is
+  // what made the panel appear instead of slide.
+  let unsubscribe = subscribe(schedule);
 
   function report(payload) {
     if (typeof onDiagnostic === 'function') onDiagnostic(payload);
@@ -111,7 +114,14 @@ export function createPlaylist(options) {
 
   function refresh() {
     refreshTimer = 0;
+    const started = performance.now();
     build(getQueue());
+    report({
+      event: 'playlist',
+      step: 'build',
+      ms: Math.round(performance.now() - started),
+      rows: body.children.length
+    });
   }
 
   function schedule() {
@@ -125,30 +135,25 @@ export function createPlaylist(options) {
     opened = value;
     root.classList.toggle('amll-playlist-open', value);
     if (value) {
-      refresh();
       if (!unsubscribe) unsubscribe = subscribe(schedule);
       // Force a style flush so the transition starts from the off-screen state
       // even while the window is in the background (rAF is throttled there).
       void root.offsetWidth;
       root.classList.add('amll-playlist-shown');
       report({ event: 'playlist', step: 'open', cls: root.className });
-      setTimeout(() => {
-        const style = window.getComputedStyle(root);
-        report({
-          event: 'playlist',
-          step: 'style',
-          opacity: style.opacity,
-          transform: style.transform,
-          rows: body.children.length,
-          width: style.width
+      if (body.children.length) {
+        // Rows are already there: only a background refresh is left.
+        schedule();
+      } else {
+        // Nothing built yet. Lay the rows out on the next frame so the first painted
+        // frame is the panel sliding in, not a long task while nothing has moved.
+        requestAnimationFrame(() => {
+          if (opened) refresh();
         });
-      }, 400);
+      }
     } else {
       root.classList.remove('amll-playlist-shown');
-      if (unsubscribe) {
-        unsubscribe();
-        unsubscribe = null;
-      }
+      report({ event: 'playlist', step: 'close' });
     }
   }
 

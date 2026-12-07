@@ -91,7 +91,12 @@ export function createOverlay(options) {
       (event) => {
         if (!playlist || !playlist.open) return;
         const target = event.target;
-        if (target && target.closest && target.closest('[aria-label="播放列表"]')) return;
+        if (!target || !target.closest) return;
+        // The panel's rows, its scrollbar and its own close button are not "outside":
+        // closing on their pointerdown removed the click they were about to receive,
+        // which made the queue feel dead to the mouse.
+        if (target.closest('.amll-playlist')) return;
+        if (target.closest('[aria-label="播放列表"]')) return;
         playlist.setOpen(false);
         if (ui && ui.ready) ui.setPlaylistOpened(false);
       },

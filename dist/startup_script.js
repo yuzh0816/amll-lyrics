@@ -250,6 +250,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  -webkit-app-region: no-drag;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -258,6 +260,14 @@
   background: transparent;
   color: #9a9a9a;
   cursor: pointer;
+}
+
+/* Same as the queue's close button: same look, a much larger target. */
+.amll-settings-close::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
 }
 .amll-settings-close:hover {
   background: #f2f2f2;
@@ -457,14 +467,16 @@
   flex-direction: column;
   box-sizing: border-box;
   background: rgba(20, 20, 22, .82);
-  -webkit-backdrop-filter: blur(26px) saturate(1.4);
-  backdrop-filter: blur(26px) saturate(1.4);
   border-left: 1px solid rgba(255, 255, 255, .07);
   box-shadow: -18px 0 40px rgba(0, 0, 0, .3);
   color: #f4f4f4;
   font-family: inherit;
   opacity: 0;
   transform: translateX(102%);
+  /* A backdrop blur on a panel that slides has to be recomputed every frame, and that
+     cost is what made opening the queue hitch. The background is already 82% opaque,
+     so the blur was barely visible anyway. */
+  will-change: transform, opacity;
   transition: transform calc(.28s * var(--amll-anim, 1)) cubic-bezier(.22, .61, .36, 1), opacity calc(.2s * var(--amll-anim, 1)) ease;
   pointer-events: none;
 }
@@ -503,6 +515,8 @@
 
 .amll-playlist-close {
   flex: 0 0 auto;
+  position: relative;
+  -webkit-app-region: no-drag;
   width: 26px;
   height: 26px;
   padding: 0;
@@ -514,6 +528,15 @@
   line-height: 24px;
   cursor: pointer;
   transition: background-color calc(.15s * var(--amll-anim, 1)) ease, color calc(.15s * var(--amll-anim, 1)) ease;
+}
+
+/* The visible button stays the same size; the clickable area grows, because a 26px
+   circle in the corner is a hard target. */
+.amll-playlist-close::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
 }
 
 .amll-playlist-close:hover {
@@ -3761,7 +3784,7 @@
     let rows = [];
     let currentId = "";
     let refreshTimer = 0;
-    let unsubscribe = null;
+    let unsubscribe = subscribe(schedule);
     function report3(payload) {
       if (typeof onDiagnostic === "function") onDiagnostic(payload);
     }
@@ -3808,7 +3831,14 @@
     }
     function refresh() {
       refreshTimer = 0;
+      const started = performance.now();
       build(getQueue());
+      report3({
+        event: "playlist",
+        step: "build",
+        ms: Math.round(performance.now() - started),
+        rows: body.children.length
+      });
     }
     function schedule() {
       if (refreshTimer) return;
@@ -3820,28 +3850,20 @@
       opened = value;
       root.classList.toggle("amll-playlist-open", value);
       if (value) {
-        refresh();
         if (!unsubscribe) unsubscribe = subscribe(schedule);
         void root.offsetWidth;
         root.classList.add("amll-playlist-shown");
         report3({ event: "playlist", step: "open", cls: root.className });
-        setTimeout(() => {
-          const style = window.getComputedStyle(root);
-          report3({
-            event: "playlist",
-            step: "style",
-            opacity: style.opacity,
-            transform: style.transform,
-            rows: body.children.length,
-            width: style.width
+        if (body.children.length) {
+          schedule();
+        } else {
+          requestAnimationFrame(() => {
+            if (opened) refresh();
           });
-        }, 400);
+        }
       } else {
         root.classList.remove("amll-playlist-shown");
-        if (unsubscribe) {
-          unsubscribe();
-          unsubscribe = null;
-        }
+        report3({ event: "playlist", step: "close" });
       }
     }
     function setCurrent(songId) {
@@ -3919,7 +3941,9 @@
         (event) => {
           if (!playlist || !playlist.open) return;
           const target = event.target;
-          if (target && target.closest && target.closest('[aria-label="\u64AD\u653E\u5217\u8868"]')) return;
+          if (!target || !target.closest) return;
+          if (target.closest(".amll-playlist")) return;
+          if (target.closest('[aria-label="\u64AD\u653E\u5217\u8868"]')) return;
           playlist.setOpen(false);
           if (ui && ui.ready) ui.setPlaylistOpened(false);
         },
@@ -5285,7 +5309,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.8.1",
+      version: "0.8.2",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

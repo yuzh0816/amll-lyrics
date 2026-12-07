@@ -54,7 +54,7 @@ function boot() {
     onOpenSettings: () => settings.open()
   });
   const settings = createSettings({
-    version: '0.8.1',
+    version: '0.8.2',
     resolvePath: (fileName) => dataPath().then((base) => (base ? base.replace(/[\\/]+$/, '') + '/' + fileName : '')),
     onApply: (values, reason) => {
       // The overlay's transitions are plain CSS, scaled by one variable; the
