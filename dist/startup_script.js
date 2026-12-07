@@ -4422,12 +4422,15 @@
     let eventPlaying = null;
     let driftMs = 0;
     let rewindMs = 0;
+    let pausedSince = 0;
+    let pausedAtPosition = 0;
     let advanceStreak = 0;
+    let lastStatusWord = null;
     let lastDelta = 0;
     let lastAdvanced = false;
     let holdValue = false;
     let holdUntil = 0;
-    const HOLD_MS = 900;
+    const HOLD_MS = 300;
     function clockRead() {
       const duration = sample.durationMs || song && song.durationMs || 0;
       const value = playingNow ? clockPos + (performance.now() - clockAt) : clockPos;
@@ -4485,12 +4488,26 @@
       lastAdvanced = advanced;
       const held = performance.now() < holdUntil;
       if (held) advanceStreak = 0;
+      if (state.playing) {
+        pausedSince = 0;
+      } else if (!pausedSince) {
+        pausedSince = performance.now();
+        pausedAtPosition = state.positionMs;
+      }
       let playing;
       if (held) playing = holdValue;
-      else if (eventPlaying === true) playing = true;
-      else playing = state.playing || advanceStreak >= 2 && state.song.id === (song && song.id);
+      else if (eventPlaying === true || state.playing) playing = true;
+      else if (pausedSince > 0 && state.positionMs - pausedAtPosition > 2500 && performance.now() - pausedSince > 2e3) {
+        playing = true;
+      } else {
+        playing = false;
+      }
       song = state.song;
       statusText = state.statusText || "";
+      if (statusText !== lastStatusWord) {
+        lastStatusWord = statusText;
+        if (onDiagnosticHook) onDiagnosticHook({ event: "raw-status", word: statusText, playing: state.playing });
+      }
       sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
       if (changed) song.changedAt = performance.now();
       clockSetPlaying(playing);
@@ -5202,7 +5219,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.7.6",
+      version: "0.7.7",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

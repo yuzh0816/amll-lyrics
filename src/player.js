@@ -223,11 +223,16 @@ export function createPlayerBridge() {
   let driftMs = 0;
   let rewindMs = 0;
 
-  // How many samples in a row moved forward while the client claimed to be
-  // paused. One is normal right after a pause (the previous sample was taken up
-  // to SAMPLE_INTERVAL ago); two in a row means the track really is playing and
-  // the client's status is stale.
+  // How many samples in a row moved forward. Logged with the state, not used to
+  // decide it: right after a pause the client keeps reporting a moving position
+  // for ~300 ms while its audio fades out, and treating that as "still playing"
+  // flipped the page back to the play icon for half a second.
+  let pausedSince = 0;
+  let pausedAtPosition = 0;
   let advanceStreak = 0;
+  // Last transport word the client answered with. Logged when it changes: it is
+  // the only record of when the client itself reacted to a command.
+  let lastStatusWord = null;
   let lastDelta = 0;
   let lastAdvanced = false;
   // InfLink keeps answering with the state it had before a command for a while:
@@ -236,7 +241,7 @@ export function createPlayerBridge() {
   // command the command wins over whatever the sampler reads back.
   let holdValue = false;
   let holdUntil = 0;
-  const HOLD_MS = 900;
+  const HOLD_MS = 300;
 
   /** Progress right now, read off the clock. */
   function clockRead() {
@@ -306,14 +311,32 @@ export function createPlayerBridge() {
 
     const held = performance.now() < holdUntil;
     if (held) advanceStreak = 0;
+    if (state.playing) {
+      pausedSince = 0;
+    } else if (!pausedSince) {
+      pausedSince = performance.now();
+      pausedAtPosition = state.positionMs;
+    }
 
     let playing;
     if (held) playing = holdValue;
-    else if (eventPlaying === true) playing = true;
-    else playing = state.playing || (advanceStreak >= 2 && state.song.id === (song && song.id));
+    else if (eventPlaying === true || state.playing) playing = true;
+    // The client keeps reporting a forward-moving position for ~300 ms after a
+    // pause (its audio fades out), which used to be read as "still playing" and
+    // flipped the page back to the play icon for half a second. Only a long,
+    // unmistakable contradiction overrules the reported state now.
+    else if (pausedSince > 0 && state.positionMs - pausedAtPosition > 2500 && performance.now() - pausedSince > 2000) {
+      playing = true;
+    } else {
+      playing = false;
+    }
 
     song = state.song;
     statusText = state.statusText || '';
+    if (statusText !== lastStatusWord) {
+      lastStatusWord = statusText;
+      if (onDiagnosticHook) onDiagnosticHook({ event: 'raw-status', word: statusText, playing: state.playing });
+    }
     sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
     if (changed) song.changedAt = performance.now();
     clockSetPlaying(playing);
