@@ -109,7 +109,13 @@ export function createPlaylist(options) {
       body.appendChild(row);
     });
     const activeRow = body.querySelector('.amll-playlist-row-active');
-    if (activeRow && opened) activeRow.scrollIntoView({ block: 'center' });
+    if (activeRow) {
+      // Positioned directly: scrollIntoView would also scroll the page behind, and
+      // running it while the panel slides made the list look like it jumped once
+      // the rows were built.
+      const target = activeRow.offsetTop - (body.clientHeight - activeRow.offsetHeight) / 2;
+      body.scrollTop = Math.max(0, target);
+    }
   }
 
   function refresh() {
@@ -119,7 +125,7 @@ export function createPlaylist(options) {
     report({
       event: 'playlist',
       step: 'build',
-      ms: Math.round(performance.now() - started),
+      tookMs: Math.round(performance.now() - started),
       rows: body.children.length
     });
   }

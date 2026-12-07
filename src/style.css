@@ -461,24 +461,28 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: rgba(20, 20, 22, .82);
+  contain: layout style;
+  /* Nearly opaque on purpose: at 82% the lyrics behind slid through the panel as it
+     opened, which looked like the list itself was flickering. */
+  background: rgba(18, 18, 20, .97);
   border-left: 1px solid rgba(255, 255, 255, .07);
   box-shadow: -18px 0 40px rgba(0, 0, 0, .3);
   color: #f4f4f4;
   font-family: inherit;
   opacity: 0;
-  transform: translateX(102%);
+  transform: translateX(102%) translateZ(0);
   /* A backdrop blur on a panel that slides has to be recomputed every frame, and that
      cost is what made opening the queue hitch. The background is already 82% opaque,
      so the blur was barely visible anyway. */
   will-change: transform, opacity;
-  transition: transform calc(.28s * var(--amll-anim, 1)) cubic-bezier(.22, .61, .36, 1), opacity calc(.2s * var(--amll-anim, 1)) ease;
+  backface-visibility: hidden;
+  transition: transform calc(.3s * var(--amll-anim, 1)) cubic-bezier(.4, 0, .2, 1), opacity calc(.24s * var(--amll-anim, 1)) ease;
   pointer-events: none;
 }
 
 .amll-playlist.amll-playlist-shown {
   opacity: 1;
-  transform: none;
+  transform: translateZ(0);
   pointer-events: auto;
 }
 
