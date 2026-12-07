@@ -3883,6 +3883,7 @@
     let tickWork = 0;
     let lastFrameStamp = 0;
     let maxGap = 0;
+    let pushes = 0;
     let lastPlaying = null;
     let playing = false;
     let loadedSongId = "";
@@ -3984,15 +3985,32 @@
     }
     function coverFromDom() {
       const images = document.querySelectorAll("img");
+      let best = "";
+      let bestArea = 0;
       for (const image of images) {
         const src = image.currentSrc || image.src || "";
         if (!src || src.indexOf("data:") === 0) continue;
         if (!/music\.126\.net|126\.net/.test(src)) continue;
         const rect = image.getBoundingClientRect();
         if (rect.width < 20 || rect.height < 20) continue;
-        return src;
+        const area = rect.width * rect.height;
+        if (area > bestArea) {
+          bestArea = area;
+          best = src;
+        }
       }
-      return "";
+      return best;
+    }
+    function crispCover(url) {
+      if (!url) return url;
+      if (url.indexOf("orpheus://") === 0 || url.indexOf("data:") === 0) return url;
+      const cut = url.indexOf("?");
+      const base = cut < 0 ? url : url.slice(0, cut);
+      if (!/126\.net/.test(base)) return url;
+      const params = new URLSearchParams(cut < 0 ? "" : url.slice(cut + 1));
+      params.delete("thumbnail");
+      params.set("param", "1024y1024");
+      return base + "?" + params.toString();
     }
     function setTrack(song) {
       if (!ui) return;
@@ -4003,6 +4021,13 @@
           if (onDiagnostic) onDiagnostic({ event: "cover", step: "from-dom", value: cover.slice(0, 60) });
         } else if (onDiagnostic) {
           onDiagnostic({ event: "cover", step: "missing", name: song.name });
+        }
+      }
+      if (song && song.cover) {
+        const crisp = crispCover(song.cover);
+        if (crisp !== song.cover) {
+          if (onDiagnostic) onDiagnostic({ event: "cover", step: "crisp", value: crisp.slice(0, 90) });
+          song = { ...song, cover: crisp };
         }
       }
       ui.setSong(song);
@@ -4078,6 +4103,7 @@
       }
       if (position !== lastPositionSent) {
         lastPositionSent = position;
+        pushes += 1;
         ui.setPosition(position);
       }
     }
@@ -4112,10 +4138,8 @@
       } else if (!current && activeSongId) {
         loadLyrics(null);
       }
-      if (now - lastPushAt >= 30) {
-        lastPushAt = now;
-        pushPlaybackState();
-      }
+      lastPushAt = now;
+      pushPlaybackState();
       if (now - lastTransportAt > 500) {
         lastTransportAt = now;
         syncTransport();
@@ -4135,12 +4159,14 @@
             fps: Math.round(frames * 1e3 / elapsed),
             workMs: Math.round(tickWork * 10 / frames) / 10,
             maxGap: Math.round(maxGap),
+            pushes,
             playing: bridge.playing
           });
         }
         frames = 0;
         tickWork = 0;
         maxGap = 0;
+        pushes = 0;
         frameWindowStart = now;
       }
       tickWork += performance.now() - now;
@@ -4156,7 +4182,7 @@
       const cover = bridge.song && bridge.song.cover;
       if (cover) {
         const preload = new Image();
-        preload.src = cover;
+        preload.src = crispCover(cover);
       }
       lastFrameAt = 0;
       lastPositionSent = -1;
@@ -4238,9 +4264,11 @@
   }
 
   // src/player.js
-  var SAMPLE_INTERVAL = 250;
+  var SAMPLE_INTERVAL = 150;
   var INFLINK_WAIT = 500;
   var INFLINK_TRIES = 40;
+  var JUMP_MS = 1200;
+  var SLEW = 0.3;
   function ncm() {
     const api = window.betterncm;
     return api && api.ncm ? api.ncm : null;
@@ -4383,29 +4411,70 @@
   function createPlayerBridge() {
     let song = null;
     let sample = { positionMs: 0, playing: false, durationMs: 0 };
-    let sampledAt = 0;
     let timer = 0;
     let infLink = null;
     let stopWatching = () => {
     };
     let statusText = "";
+    let clockPos = 0;
+    let clockAt = 0;
+    let playingNow = false;
+    let eventPlaying = null;
+    let driftMs = 0;
+    let rewindMs = 0;
     let advanceStreak = 0;
     let lastDelta = 0;
     let lastAdvanced = false;
     let holdValue = false;
     let holdUntil = 0;
     const HOLD_MS = 900;
-    function currentPosition() {
-      const elapsed = sample.playing ? performance.now() - sampledAt : 0;
+    function clockRead() {
       const duration = sample.durationMs || song && song.durationMs || 0;
-      const position = sample.positionMs + elapsed;
-      return duration ? Math.min(position, duration) : position;
+      const value = playingNow ? clockPos + (performance.now() - clockAt) : clockPos;
+      if (value < 0) return 0;
+      return duration ? Math.min(value, duration) : value;
+    }
+    function clockReport(ms, hard) {
+      const target = Math.max(0, Number(ms) || 0);
+      const before = clockRead();
+      const now = performance.now();
+      if (hard || Math.abs(target - before) > JUMP_MS) {
+        clockPos = target;
+        clockAt = now;
+        driftMs = Math.round(target - before);
+        rewindMs = 0;
+        return;
+      }
+      const error = target - before;
+      if (error < 0) {
+        rewindMs = Math.round(-error);
+        return;
+      }
+      rewindMs = 0;
+      if (error < 1) {
+        driftMs = 0;
+        return;
+      }
+      clockPos = before + error * SLEW;
+      clockAt = now;
+      driftMs = Math.round(error * SLEW);
+    }
+    function clockSetPlaying(next) {
+      if (next === playingNow) return;
+      const at = clockRead();
+      playingNow = next;
+      clockPos = at;
+      clockAt = performance.now();
     }
     function apply(state) {
       if (!state || !state.song) {
         if (song) {
           song = null;
           sample = { positionMs: 0, playing: false, durationMs: 0 };
+          playingNow = false;
+          clockPos = 0;
+          clockAt = performance.now();
+          eventPlaying = null;
         }
         return;
       }
@@ -4416,17 +4485,16 @@
       lastAdvanced = advanced;
       const held = performance.now() < holdUntil;
       if (held) advanceStreak = 0;
-      const playing = held ? holdValue : state.playing || advanceStreak >= 2 && state.song.id === (song && song.id);
-      const projected = playing ? state.positionMs : Math.max(state.positionMs, currentPosition());
+      let playing;
+      if (held) playing = holdValue;
+      else if (eventPlaying === true) playing = true;
+      else playing = state.playing || advanceStreak >= 2 && state.song.id === (song && song.id);
       song = state.song;
       statusText = state.statusText || "";
-      sample = {
-        positionMs: Math.abs(projected - state.positionMs) < 1500 ? projected : state.positionMs,
-        playing,
-        durationMs: state.durationMs
-      };
-      sampledAt = performance.now();
+      sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
       if (changed) song.changedAt = performance.now();
+      clockSetPlaying(playing);
+      clockReport(state.positionMs, changed);
     }
     function sampleNow() {
       if (infLink) {
@@ -4445,21 +4513,56 @@
         apply(null);
       }
     }
-    function onInfLinkEvent() {
+    function onPlayStateEvent(detail) {
+      const next = parsePlaying(detail);
+      eventPlaying = next;
+      clockSetPlaying(next);
+      if (performance.now() < holdUntil) {
+        holdValue = next;
+        holdUntil = 0;
+      }
+      if (onDiagnosticHook) {
+        onDiagnosticHook({ event: "state", playing: next, at: Math.round(clockRead()) });
+      }
       sampleNow();
     }
+    function onProgressEvent(detail) {
+      const value = detail && (detail.currentMs ?? detail.currentTime ?? detail.position);
+      if (value === void 0 || value === null) return;
+      const ms = Number(value);
+      if (!Number.isFinite(ms)) return;
+      clockReport(ms, false);
+    }
+    function onSeekEvent(detail) {
+      const value = detail && (detail.position ?? detail.currentMs ?? detail.currentTime);
+      if (value === void 0 || value === null) return;
+      const ms = Number(value);
+      if (!Number.isFinite(ms)) return;
+      clockReport(ms, true);
+    }
+    let onDiagnosticHook = null;
     function attach(api) {
       infLink = api;
       try {
-        api.addEventListener("songChange", onInfLinkEvent);
-        api.addEventListener("playStateChange", onInfLinkEvent);
+        api.addEventListener("songChange", sampleNow);
+        api.addEventListener("playStateChange", onPlayStateEvent);
+        api.addEventListener("progressUpdate", onProgressEvent);
+        api.addEventListener("seekUpdate", onSeekEvent);
+        if (onDiagnosticHook) onDiagnosticHook({ event: "events", ok: true });
       } catch (error) {
+        if (onDiagnosticHook) {
+          onDiagnosticHook({ event: "events", ok: false, error: String(error && error.message) });
+        }
       }
       sampleNow();
     }
     return {
       get statusText() {
         return statusText;
+      },
+      /** The page's diagnostic sink, so the event path can be seen in the log. */
+      setDiagnostic(handler) {
+        onDiagnosticHook = typeof handler === "function" ? handler : null;
       },
       start() {
         sampleNow();
@@ -4486,19 +4589,25 @@
         holdUntil = performance.now() + HOLD_MS;
         advanceStreak = 0;
         lastDelta = 0;
-        sample = { positionMs: sample.positionMs, playing: holdValue, durationMs: sample.durationMs };
-        sampledAt = performance.now();
+        eventPlaying = null;
+        clockSetPlaying(holdValue);
       },
-      /** Progress right now, interpolated from the last sample. */
+      /** Progress right now, read off the clock. */
       get positionMs() {
-        return currentPosition();
+        return clockRead();
       },
       get playing() {
-        return sample.playing;
+        return playingNow;
       },
-      /** Why the sampler thinks the track is playing; only for the diagnostic. */
+      /** Why the clock did what it did; only for the diagnostic. */
       get debug() {
-        return { streak: advanceStreak, delta: Math.round(lastDelta), advanced: lastAdvanced };
+        return {
+          streak: advanceStreak,
+          delta: Math.round(lastDelta),
+          advanced: lastAdvanced,
+          drift: driftMs,
+          rewind: rewindMs
+        };
       },
       get durationMs() {
         return sample.durationMs || song && song.durationMs || 0;
@@ -5086,13 +5195,14 @@
   }
   function boot() {
     const bridge = createPlayerBridge();
+    bridge.setDiagnostic(report2);
     const overlay = createOverlay({
       bridge,
       onDiagnostic: report2,
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.7.5",
+      version: "0.7.6",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

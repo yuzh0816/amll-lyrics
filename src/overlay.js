@@ -40,6 +40,7 @@ export function createOverlay(options) {
   let tickWork = 0;
   let lastFrameStamp = 0;
   let maxGap = 0;
+  let pushes = 0;
   let lastPlaying = null;
   let playing = false;
   let loadedSongId = '';
@@ -166,15 +167,42 @@ export function createOverlay(options) {
   // shows it - so the cover is borrowed from there when the song object is bare.
   function coverFromDom() {
     const images = document.querySelectorAll('img');
+    let best = '';
+    let bestArea = 0;
     for (const image of images) {
       const src = image.currentSrc || image.src || '';
       if (!src || src.indexOf('data:') === 0) continue;
       if (!/music\.126\.net|126\.net/.test(src)) continue;
       const rect = image.getBoundingClientRect();
       if (rect.width < 20 || rect.height < 20) continue;
-      return src;
+      // The playbar thumbnail is ~50 px; the biggest artwork on screen is the
+      // one the client itself is showing, which is the one worth borrowing.
+      const area = rect.width * rect.height;
+      if (area > bestArea) {
+        bestArea = area;
+        best = src;
+      }
     }
-    return '';
+    return best;
+  }
+
+  /**
+   * The album art is painted at ~254 CSS px, which is ~318 device pixels at the
+   * client's 125% scaling. NetEase's image service returns whatever size the URL
+   * asks for (`?param=WxH`), and both InfLink and the client's own <img> hand out
+   * a thumbnail-sized one - which is why the cover looked soft next to AMLL
+   * Player's. Ask for a big one and let the browser scale it down.
+   */
+  function crispCover(url) {
+    if (!url) return url;
+    if (url.indexOf('orpheus://') === 0 || url.indexOf('data:') === 0) return url;
+    const cut = url.indexOf('?');
+    const base = cut < 0 ? url : url.slice(0, cut);
+    if (!/126\.net/.test(base)) return url;
+    const params = new URLSearchParams(cut < 0 ? '' : url.slice(cut + 1));
+    params.delete('thumbnail');
+    params.set('param', '1024y1024');
+    return base + '?' + params.toString();
   }
 
   function setTrack(song) {
@@ -186,6 +214,13 @@ export function createOverlay(options) {
         if (onDiagnostic) onDiagnostic({ event: 'cover', step: 'from-dom', value: cover.slice(0, 60) });
       } else if (onDiagnostic) {
         onDiagnostic({ event: 'cover', step: 'missing', name: song.name });
+      }
+    }
+    if (song && song.cover) {
+      const crisp = crispCover(song.cover);
+      if (crisp !== song.cover) {
+        if (onDiagnostic) onDiagnostic({ event: 'cover', step: 'crisp', value: crisp.slice(0, 90) });
+        song = { ...song, cover: crisp };
       }
     }
     ui.setSong(song);
@@ -280,6 +315,7 @@ export function createOverlay(options) {
     }
     if (position !== lastPositionSent) {
       lastPositionSent = position;
+      pushes += 1;
       ui.setPosition(position);
     }
   }
@@ -318,13 +354,11 @@ export function createOverlay(options) {
       loadLyrics(null);
     }
 
-    // At 144 Hz a per-frame atom write costs ~9 ms of React work per frame and
-    // drags the entire page down to ~27 fps. The lyric player interpolates
-    // between positions itself, so 30 pushes a second is plenty.
-    if (now - lastPushAt >= 30) {
-      lastPushAt = now;
-      pushPlaybackState();
-    }
+    // The page's springs run between updates, but they follow a target that only
+    // moves when a new time arrives, so the updates go out with every frame -
+    // exactly like AMLL Player's own loop.
+    lastPushAt = now;
+    pushPlaybackState();
     // Play mode and volume come from native calls; polling them every frame is
     // wasted work and re-renders the whole control row.
     if (now - lastTransportAt > 500) {
@@ -348,12 +382,14 @@ export function createOverlay(options) {
           fps: Math.round((frames * 1000) / elapsed),
           workMs: Math.round((tickWork * 10) / frames) / 10,
           maxGap: Math.round(maxGap),
+          pushes,
           playing: bridge.playing
         });
       }
       frames = 0;
       tickWork = 0;
       maxGap = 0;
+      pushes = 0;
       frameWindowStart = now;
     }
     tickWork += performance.now() - now;
@@ -376,7 +412,7 @@ export function createOverlay(options) {
     const cover = bridge.song && bridge.song.cover;
     if (cover) {
       const preload = new Image();
-      preload.src = cover;
+      preload.src = crispCover(cover);
     }
     lastFrameAt = 0;
     lastPositionSent = -1;
@@ -400,6 +436,7 @@ export function createOverlay(options) {
     }
     loadLyrics(bridge.song);
     cancelAnimationFrame(frame);
+
     frame = requestAnimationFrame(tick);
   }
 

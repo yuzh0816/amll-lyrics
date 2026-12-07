@@ -10,11 +10,33 @@
 //     API on `window.InfLinkApi` with the song, its NetEase id, the position and
 //     the play state. That is the primary source here.
 //
+// The reported position arrives in coarse bursts - it can repeat the same value
+// for hundreds of milliseconds and then jump forward - so the raw number is never
+// handed to the page. A monotonic clock is kept here and slewed towards each
+// report (see `clockReport`): feeding the reports straight through made the lyric
+// player treat every repeat as a seek and snap its scroll, which is what made
+// line changes look like they stop, jump, stop.
+//
+// The same goes for the play state: the getters lag by up to one poll, and on
+// 3.1.23 the `playStateChange` event only fires for some transitions, so the
+// 150 ms poll is the real source and the event stream only shortens the wait
+// when it does fire.
+//
 // Without InfLink the plugin still shows lyrics, it just cannot follow playback.
 
-const SAMPLE_INTERVAL = 250;
+const SAMPLE_INTERVAL = 150;
 const INFLINK_WAIT = 500;
 const INFLINK_TRIES = 40;
+
+// A reported position further than this from the page's clock is a seek, and is
+// followed immediately; anything smaller is a drift correction.
+const JUMP_MS = 1200;
+// The share of a drift correction that is applied per report. The reported
+// position from the client is a few hundred milliseconds stale or repetitive,
+// so it is never written straight into the page: the lyric player treats a
+// backwards time jump as a seek and snaps its scroll animation, which is what
+// made line changes look like they stop and go.
+const SLEW = 0.3;
 
 function ncm() {
   const api = window.betterncm;
@@ -180,12 +202,27 @@ function readBetterNcm() {
 export function createPlayerBridge() {
   let song = null;
   let sample = { positionMs: 0, playing: false, durationMs: 0 };
-  let sampledAt = 0;
   let timer = 0;
   let infLink = null;
   let stopWatching = () => {};
 
   let statusText = '';
+
+  // The page's own clock. The client reports progress in bursts: the native
+  // progress event fires a few times a second, the poll can read the same value
+  // twice and then jump, and the play state the getters return is stale on this
+  // build. So the position handed to the page is produced here, from a
+  // monotonic clock that is nudged towards each report, and the play state comes
+  // from the event stream.
+  let clockPos = 0;
+  let clockAt = 0;
+  let playingNow = false;
+  // Last play state the client sent through its event stream; null until it
+  // sends one, in which case the old heuristics still apply.
+  let eventPlaying = null;
+  let driftMs = 0;
+  let rewindMs = 0;
+
   // How many samples in a row moved forward while the client claimed to be
   // paused. One is normal right after a pause (the previous sample was taken up
   // to SAMPLE_INTERVAL ago); two in a row means the track really is playing and
@@ -201,12 +238,52 @@ export function createPlayerBridge() {
   let holdUntil = 0;
   const HOLD_MS = 900;
 
-  /** Progress right now, interpolated from the last sample. */
-  function currentPosition() {
-    const elapsed = sample.playing ? performance.now() - sampledAt : 0;
+  /** Progress right now, read off the clock. */
+  function clockRead() {
     const duration = sample.durationMs || (song && song.durationMs) || 0;
-    const position = sample.positionMs + elapsed;
-    return duration ? Math.min(position, duration) : position;
+    const value = playingNow ? clockPos + (performance.now() - clockAt) : clockPos;
+    if (value < 0) return 0;
+    return duration ? Math.min(value, duration) : value;
+  }
+
+  /**
+   * Move the clock towards a reported position. Going backwards is what breaks
+   * the lyric animation - the player treats it as a seek and snaps - so while
+   * playing a lagging report is simply ignored: the clock catches up by itself.
+   */
+  function clockReport(ms, hard) {
+    const target = Math.max(0, Number(ms) || 0);
+    const before = clockRead();
+    const now = performance.now();
+    if (hard || Math.abs(target - before) > JUMP_MS) {
+      clockPos = target;
+      clockAt = now;
+      driftMs = Math.round(target - before);
+      rewindMs = 0;
+      return;
+    }
+    const error = target - before;
+    if (error < 0) {
+      rewindMs = Math.round(-error);
+      return;
+    }
+    rewindMs = 0;
+    if (error < 1) {
+      driftMs = 0;
+      return;
+    }
+    clockPos = before + error * SLEW;
+    clockAt = now;
+    driftMs = Math.round(error * SLEW);
+  }
+
+  /** Freeze or resume the clock at the position it currently shows. */
+  function clockSetPlaying(next) {
+    if (next === playingNow) return;
+    const at = clockRead();
+    playingNow = next;
+    clockPos = at;
+    clockAt = performance.now();
   }
 
   function apply(state) {
@@ -214,35 +291,33 @@ export function createPlayerBridge() {
       if (song) {
         song = null;
         sample = { positionMs: 0, playing: false, durationMs: 0 };
+        playingNow = false;
+        clockPos = 0;
+        clockAt = performance.now();
+        eventPlaying = null;
       }
       return;
     }
     const changed = state.song.id !== (song && song.id) || state.song.name !== (song && song.name);
-    // The client's own play state is not always published (the 3.1.23 build sits
-    // on a stale "Paused"), but the timeline keeps moving while a track plays, so
-    // forward jumps between samples are proof enough - once they repeat.
     const advanced = state.positionMs - sample.positionMs > SAMPLE_INTERVAL / 2;
     advanceStreak = advanced ? advanceStreak + 1 : 0;
     lastDelta = state.positionMs - sample.positionMs;
     lastAdvanced = advanced;
+
     const held = performance.now() < holdUntil;
     if (held) advanceStreak = 0;
-    const playing = held
-      ? holdValue
-      : state.playing || (advanceStreak >= 2 && state.song.id === (song && song.id));
-    // Pausing stops the interpolation at once, which would otherwise rewind the
-    // page by however long ago the last sample was taken. Seeks are much larger
-    // than that, so they still go through.
-    const projected = playing ? state.positionMs : Math.max(state.positionMs, currentPosition());
+
+    let playing;
+    if (held) playing = holdValue;
+    else if (eventPlaying === true) playing = true;
+    else playing = state.playing || (advanceStreak >= 2 && state.song.id === (song && song.id));
+
     song = state.song;
     statusText = state.statusText || '';
-    sample = {
-      positionMs: Math.abs(projected - state.positionMs) < 1500 ? projected : state.positionMs,
-      playing,
-      durationMs: state.durationMs
-    };
-    sampledAt = performance.now();
+    sample = { positionMs: state.positionMs, playing, durationMs: state.durationMs };
     if (changed) song.changedAt = performance.now();
+    clockSetPlaying(playing);
+    clockReport(state.positionMs, changed);
   }
 
   function sampleNow() {
@@ -263,17 +338,51 @@ export function createPlayerBridge() {
     }
   }
 
-  function onInfLinkEvent() {
+  function onPlayStateEvent(detail) {
+    const next = parsePlaying(detail);
+    eventPlaying = next;
+    clockSetPlaying(next);
+    if (performance.now() < holdUntil) {
+      holdValue = next;
+      holdUntil = 0;
+    }
+    if (onDiagnosticHook) {
+      onDiagnosticHook({ event: 'state', playing: next, at: Math.round(clockRead()) });
+    }
+    // The song and the duration still come from the getters.
     sampleNow();
   }
+
+  function onProgressEvent(detail) {
+    const value = detail && (detail.currentMs ?? detail.currentTime ?? detail.position);
+    if (value === undefined || value === null) return;
+    const ms = Number(value);
+    if (!Number.isFinite(ms)) return;
+    clockReport(ms, false);
+  }
+
+  function onSeekEvent(detail) {
+    const value = detail && (detail.position ?? detail.currentMs ?? detail.currentTime);
+    if (value === undefined || value === null) return;
+    const ms = Number(value);
+    if (!Number.isFinite(ms)) return;
+    clockReport(ms, true);
+  }
+
+  let onDiagnosticHook = null;
 
   function attach(api) {
     infLink = api;
     try {
-      api.addEventListener('songChange', onInfLinkEvent);
-      api.addEventListener('playStateChange', onInfLinkEvent);
+      api.addEventListener('songChange', sampleNow);
+      api.addEventListener('playStateChange', onPlayStateEvent);
+      api.addEventListener('progressUpdate', onProgressEvent);
+      api.addEventListener('seekUpdate', onSeekEvent);
+      if (onDiagnosticHook) onDiagnosticHook({ event: 'events', ok: true });
     } catch (error) {
-      /* events are an optimisation; polling still works */
+      if (onDiagnosticHook) {
+        onDiagnosticHook({ event: 'events', ok: false, error: String(error && error.message) });
+      }
     }
     sampleNow();
   }
@@ -281,6 +390,10 @@ export function createPlayerBridge() {
   return {
     get statusText() {
       return statusText;
+    },
+    /** The page's diagnostic sink, so the event path can be seen in the log. */
+    setDiagnostic(handler) {
+      onDiagnosticHook = typeof handler === 'function' ? handler : null;
     },
     start() {
       sampleNow();
@@ -307,20 +420,25 @@ export function createPlayerBridge() {
       holdUntil = performance.now() + HOLD_MS;
       advanceStreak = 0;
       lastDelta = 0;
-      sample = { positionMs: sample.positionMs, playing: holdValue, durationMs: sample.durationMs };
-      sampledAt = performance.now();
+      eventPlaying = null;
+      clockSetPlaying(holdValue);
     },
-    /** Progress right now, interpolated from the last sample. */
+    /** Progress right now, read off the clock. */
     get positionMs() {
-      return currentPosition();
+      return clockRead();
     },
     get playing() {
-      // Inside one sampling window the page needs a live answer, not the last one.
-      return sample.playing;
+      return playingNow;
     },
-    /** Why the sampler thinks the track is playing; only for the diagnostic. */
+    /** Why the clock did what it did; only for the diagnostic. */
     get debug() {
-      return { streak: advanceStreak, delta: Math.round(lastDelta), advanced: lastAdvanced };
+      return {
+        streak: advanceStreak,
+        delta: Math.round(lastDelta),
+        advanced: lastAdvanced,
+        drift: driftMs,
+        rewind: rewindMs
+      };
     },
     get durationMs() {
       return sample.durationMs || (song && song.durationMs) || 0;

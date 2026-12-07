@@ -47,13 +47,14 @@ if (!window.__amllLyricsBooted) {
 
 function boot() {
   const bridge = createPlayerBridge();
+  bridge.setDiagnostic(report);
   const overlay = createOverlay({
     bridge,
     onDiagnostic: report,
     onOpenSettings: () => settings.open()
   });
   const settings = createSettings({
-    version: '0.7.5',
+    version: '0.7.6',
     resolvePath: (fileName) => dataPath().then((base) => (base ? base.replace(/[\\/]+$/, '') + '/' + fileName : '')),
     onApply: (values, reason) => {
       // The overlay's transitions are plain CSS, scaled by one variable; the
