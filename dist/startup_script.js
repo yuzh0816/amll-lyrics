@@ -4077,7 +4077,7 @@
     }
     function commandPlayPause() {
       const next = !bridge.playing;
-      bridge.holdPlaying(next);
+      bridge.holdPlaying(next, 700);
       pushPlaybackState();
       callInfLink(next ? "play" : "pause");
       if (onDiagnostic) onDiagnostic({ event: "play-pause", value: next });
@@ -4492,10 +4492,11 @@
       const moving = state.positionMs > lastRawPosition + 20;
       if (moving || changed) lastAdvanceAt = now;
       lastRawPosition = state.positionMs;
-      const fromStore = confirmedStorePlaying(now);
+      const store = confirmedStorePlayState(now);
       let playing;
       if (held) playing = holdValue;
-      else if (fromStore !== null) playing = fromStore;
+      else if (store.value !== null) playing = store.value;
+      else if (store.readable) playing = playingNow;
       else if (eventPlaying === true || state.playing) playing = true;
       else playing = false;
       song = state.song;
@@ -4510,9 +4511,6 @@
       clockSetPlaying(playing);
       clockReport(state.positionMs, changed || resumed);
     }
-    let storeCandidate = null;
-    let storeCandidateSince = 0;
-    let storeCandidateAt = 0;
     function storePlayState() {
       const store = getStore();
       if (!store) return null;
@@ -4527,23 +4525,48 @@
       if (state === 1) return false;
       return null;
     }
-    function confirmedStorePlaying(now) {
+    let storeWatchTimer = 0;
+    let storeCandidate = null;
+    let storeCandidateAt = 0;
+    let storeCandidateSince = 0;
+    const STORE_WATCH_MS = 16;
+    const STORE_CONFIRM_MS = 32;
+    function confirmedStorePlayState(now) {
       const value = storePlayState();
       if (value === null) {
         storeCandidate = null;
-        return null;
+        storeCandidateSince = 0;
+        return { value: null, readable: false };
       }
       if (value !== storeCandidate) {
+        if (storeCandidate !== null && onDiagnosticHook) {
+          onDiagnosticHook({ event: "store-raw", value });
+        }
         storeCandidate = value;
         storeCandidateAt = now;
-        if (onDiagnosticHook) onDiagnosticHook({ event: "store-raw", value });
       }
       storeCandidateSince = now - storeCandidateAt;
-      if (value) return storeCandidateSince >= 100 ? true : null;
-      const still = now - lastAdvanceAt >= 120;
-      return storeCandidateSince >= 150 || still && storeCandidateSince >= 100 ? false : null;
+      return {
+        value: storeCandidateSince >= STORE_CONFIRM_MS ? value : null,
+        readable: true
+      };
+    }
+    function watchStore() {
+      if (storeWatchTimer) return;
+      storeWatchTimer = setInterval(() => {
+        const now = performance.now();
+        const state = confirmedStorePlayState(now);
+        if (now < holdUntil) {
+          if (state.value !== null && state.value === holdValue) holdUntil = now;
+          return;
+        }
+        if (state.value === null || state.value === playingNow) return;
+        clockSetPlaying(state.value);
+        if (onDiagnosticHook) onDiagnosticHook({ event: "store-apply", value: state.value });
+      }, STORE_WATCH_MS);
     }
     function sampleNow() {
+      watchStore();
       if (infLink) {
         apply(readInfLink(infLink));
         return;
@@ -4562,12 +4585,9 @@
     }
     function onPlayStateEvent(detail) {
       const next = parsePlaying(detail);
+      if (performance.now() < holdUntil) return;
       eventPlaying = next;
       clockSetPlaying(next);
-      if (performance.now() < holdUntil) {
-        holdValue = next;
-        holdUntil = 0;
-      }
       if (onDiagnosticHook) {
         onDiagnosticHook({ event: "state", playing: next, at: Math.round(clockRead()) });
       }
@@ -5250,7 +5270,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.7.9",
+      version: "0.8.0",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;

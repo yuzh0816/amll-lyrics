@@ -284,7 +284,7 @@ export function createOverlay(options) {
    */
   function commandPlayPause() {
     const next = !bridge.playing;
-    bridge.holdPlaying(next);
+    bridge.holdPlaying(next, 700);
     pushPlaybackState();
     callInfLink(next ? 'play' : 'pause');
     if (onDiagnostic) onDiagnostic({ event: 'play-pause', value: next });

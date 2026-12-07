@@ -320,10 +320,15 @@ export function createPlayerBridge() {
     if (moving || changed) lastAdvanceAt = now;
     lastRawPosition = state.positionMs;
 
-    const fromStore = confirmedStorePlaying(now);
+    // The store is the authority as long as it answers; the published status is a
+    // fallback for when it cannot be read. Waiting for the confirmation instead of
+    // falling back to the lagging status is what stops the page from flipping back
+    // to "playing" right after a command.
+    const store = confirmedStorePlayState(now);
     let playing;
     if (held) playing = holdValue;
-    else if (fromStore !== null) playing = fromStore;
+    else if (store.value !== null) playing = store.value;
+    else if (store.readable) playing = playingNow;
     else if (eventPlaying === true || state.playing) playing = true;
     else playing = false;
 
@@ -343,19 +348,13 @@ export function createPlayerBridge() {
 
 
 
-  let storeCandidate = null;
-  let storeCandidateSince = 0;
-  let storeCandidateAt = 0;
-
   /**
    * The play state the client's own transport is drawn from.
    *
    * Its published status is refreshed on a one second timer, so a keyboard pause
    * takes about that long to show up there. Its redux store flips playingState
-   * (1 = paused, 2 = playing) as soon as the native player reports, roughly 600 ms
-   * earlier, but it also flickers while a stream rebuffers. So a store value is
-   * only believed once it holds still for a while, and a pause additionally has
-   * to show a timeline that stopped moving.
+   * (1 = paused, 2 = playing) as soon as the native player reports, several hundred
+   * milliseconds earlier, but it also flickers while a stream rebuffers.
    */
   function storePlayState() {
     const store = getStore();
@@ -372,24 +371,66 @@ export function createPlayerBridge() {
     return null;
   }
 
-  function confirmedStorePlaying(now) {
+  let storeWatchTimer = 0;
+  let storeCandidate = null;
+  let storeCandidateAt = 0;
+  let storeCandidateSince = 0;
+
+  // Reading the store costs nothing, so it is watched far more often than the
+  // client is asked anything. Two readings 16 ms apart are enough to rule out a
+  // single spurious sample, so a pause reaches the page ~30 ms after the store
+  // flips.
+  const STORE_WATCH_MS = 16;
+  const STORE_CONFIRM_MS = 32;
+
+  /**
+   * The store value, once two readings have agreed.
+   *
+   * `readable` says whether the store answered at all, so a caller can wait for a
+   * confirmation instead of falling back to the client's slow status. A single
+   * spurious sample therefore never reaches the page, and nothing contradicts a
+   * value that is still being confirmed.
+   */
+  function confirmedStorePlayState(now) {
     const value = storePlayState();
     if (value === null) {
       storeCandidate = null;
-      return null;
+      storeCandidateSince = 0;
+      return { value: null, readable: false };
     }
     if (value !== storeCandidate) {
+      if (storeCandidate !== null && onDiagnosticHook) {
+        onDiagnosticHook({ event: 'store-raw', value: value });
+      }
       storeCandidate = value;
       storeCandidateAt = now;
-      if (onDiagnosticHook) onDiagnosticHook({ event: "store-raw", value: value });
     }
     storeCandidateSince = now - storeCandidateAt;
-    if (value) return storeCandidateSince >= 100 ? true : null;
-    const still = now - lastAdvanceAt >= 120;
-    return storeCandidateSince >= 150 || (still && storeCandidateSince >= 100) ? false : null;
+    return {
+      value: storeCandidateSince >= STORE_CONFIRM_MS ? value : null,
+      readable: true
+    };
+  }
+
+  /** Apply a confirmed store value the moment it is seen, without waiting for the sampler. */
+  function watchStore() {
+    if (storeWatchTimer) return;
+    storeWatchTimer = setInterval(() => {
+      const now = performance.now();
+      const state = confirmedStorePlayState(now);
+      if (now < holdUntil) {
+        // a command of ours stays in force until the client agrees with it
+        if (state.value !== null && state.value === holdValue) holdUntil = now;
+        return;
+      }
+      if (state.value === null || state.value === playingNow) return;
+      clockSetPlaying(state.value);
+      if (onDiagnosticHook) onDiagnosticHook({ event: 'store-apply', value: state.value });
+    }, STORE_WATCH_MS);
   }
 
   function sampleNow() {
+    watchStore();
     if (infLink) {
       apply(readInfLink(infLink));
       return;
@@ -409,12 +450,13 @@ export function createPlayerBridge() {
 
   function onPlayStateEvent(detail) {
     const next = parsePlaying(detail);
+    // A command of ours is still in force, and this event is the state from before
+    // it: the store watcher releases the hold once the client really agrees, and the
+    // hold expires on its own otherwise. Acting on the event here would make the page
+    // flicker back for the ~100 ms the client needs to catch up.
+    if (performance.now() < holdUntil) return;
     eventPlaying = next;
     clockSetPlaying(next);
-    if (performance.now() < holdUntil) {
-      holdValue = next;
-      holdUntil = 0;
-    }
     if (onDiagnosticHook) {
       onDiagnosticHook({ event: 'state', playing: next, at: Math.round(clockRead()) });
     }
