@@ -630,6 +630,25 @@
   color: rgba(255, 255, 255, .42);
 }
 
+/* Song switch. -DaA0W_lyric is AMLL Player's own lyric column (vendored
+   amll-react-full.css); fading that column is what its hideLyric state does, but here
+   it covers a track change. Opacity only, so the compositor keeps the animation running
+   while the client blocks its main thread for 130-180 ms to swap players - that block is
+   what used to freeze AMLL's spring animation after two or three frames. */
+.amll-ui .-DaA0W_lyric {
+  transition: filter calc(.2s * var(--amll-anim, 1)) cubic-bezier(.4, 0, .2, 1);
+}
+
+.amll-ui.amll-switching .-DaA0W_lyric {
+  /* The column's opacity is driven from inside the library and reports as 1 even when
+     an !important declaration is applied, so the fade is done with filter opacity:
+     that is ours alone, it is composited, and it keeps running while the client blocks
+     the main thread to swap players. */
+  filter: opacity(0) !important;
+  will-change: filter;
+  transition-duration: calc(.13s * var(--amll-anim, 1)) !important;
+}
+
 .amll-playlist-time {
   flex: 0 0 auto;
   font-size: 11.5px;

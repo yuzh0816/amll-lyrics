@@ -75,8 +75,12 @@ export function createUiBridge(options) {
   }
 
   /** Adopt the evaluated library bundle and mount the page into `host`. */
+  // The element AMLL mounts into. It is also where the song-switch class goes.
+  let stage = null;
+
   function mount(host, bundle) {
     if (mounted) return true;
+    stage = host;
     if (!bundle || typeof bundle.mount !== 'function') return false;
     api = bundle;
     injectCss(api.css);
@@ -198,6 +202,23 @@ export function createUiBridge(options) {
         isLyricPageOpenedAtom: Boolean(open),
         lyricBackgroundFPSAtom: open ? backgroundFps : CLOSED_FPS
       });
+    },
+    /**
+     * AMLL Player fades its lyric column; the plugin uses the same column as the
+     * transition target when the track changes, so the switch keeps animating on
+     * the compositor while the client blocks its main thread to swap players.
+     */
+    setSwitching(active) {
+      if (!stage) return;
+      stage.classList.toggle('amll-switching', Boolean(active));
+      // The lyric column is AMLL's own (hashed) class; logging what was found keeps the
+      // selector honest if the vendored bundle ever changes.
+      const column = stage.querySelector('[class*="_lyric"]');
+      if (!column) {
+        report({ event: 'switch', step: 'missing' });
+        return;
+      }
+      report({ event: 'switch', step: active ? 'begin' : 'end', column: String(column.className).slice(0, 40) });
     },
     setLines(lines) {
       set({ musicLyricLinesAtom: lines || [] });

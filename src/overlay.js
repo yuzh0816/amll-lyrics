@@ -118,8 +118,14 @@ export function createOverlay(options) {
         onOpenSettings: () => onOpenSettings && onOpenSettings(),
         // InfLink exposes the two halves separately; the page has one toggle.
         onPlayOrPause: () => commandPlayPause(),
-        onNext: () => callInfLink('next'),
-        onPrevious: () => callInfLink('previous'),
+        onNext: () => {
+          beginSongSwitch();
+          callInfLink('next');
+        },
+        onPrevious: () => {
+          beginSongSwitch();
+          callInfLink('previous');
+        },
         onSeek: (position) => {
           callInfLink('seekTo', position);
           bridge.resample();
@@ -159,6 +165,32 @@ export function createOverlay(options) {
 
   // Transport buttons call into InfLink when it exposes the action; if it does
   // not, the click is a no-op instead of an exception.
+  // A track switch is the one moment the client blocks its renderer for 130-180 ms: it
+  // rebuilds its own player view. AMLL animates a lyric-line change with springs, so a
+  // switch that lands inside that block freezes after two or three frames and then
+  // jumps - which reads as a stutter. The lyric column is faded out with a CSS opacity
+  // transition instead: that runs on the compositor, so it keeps moving while the main
+  // thread is busy, and the column fades back in once the new lines are in.
+  let switchTimer = 0;
+
+  function setSwitching(active) {
+    if (!ui || !ui.ready) return;
+    ui.setSwitching(active);
+  }
+
+  function beginSongSwitch() {
+    setSwitching(true);
+    clearTimeout(switchTimer);
+    // Nothing arrived (repeat one, a failed command): bring the page back.
+    switchTimer = setTimeout(() => setSwitching(false), 2500);
+  }
+
+  function endSongSwitch() {
+    clearTimeout(switchTimer);
+    // Let React paint the new lines before the column fades back in.
+    switchTimer = setTimeout(() => setSwitching(false), 40);
+  }
+
   function callInfLink(method, argument) {
     const api = window.InfLinkApi;
     if (!api || typeof api[method] !== 'function') {
@@ -273,10 +305,21 @@ export function createOverlay(options) {
     activeSongId = song.id;
     const token = ++loadToken;
     setTrack(song);
-    // The previous track's lines would otherwise stay on screen under the new
-    // track's name while the request is in flight.
+    // The previous track's lines must not stay on screen under the new track's name
+    // while the request is in flight. On an open page they are faded out first and
+    // cleared once they are invisible, so the switch reads as one continuous fade
+    // instead of a freeze followed by a blank.
     loadedLines = [];
-    if (ui) ui.setLines([]);
+    if (ui) {
+      if (root && root.classList.contains(SHOWN_CLASS)) {
+        beginSongSwitch();
+        setTimeout(() => {
+          if (token === loadToken && ui) ui.setLines([]);
+        }, 160);
+      } else {
+        ui.setLines([]);
+      }
+    }
     if (statusNode) statusNode.textContent = '';
     const attempts = [];
 
@@ -287,6 +330,7 @@ export function createOverlay(options) {
         loadedSongId = song.id;
         loadedLines = result.lines;
         if (ui) ui.setLines(result.lines);
+        endSongSwitch();
         if (onDiagnostic) {
           onDiagnostic({
             song: song.id,
@@ -301,6 +345,7 @@ export function createOverlay(options) {
       .catch((error) => {
         if (token !== loadToken) return;
         if (statusNode) statusNode.textContent = '歌词获取失败';
+        endSongSwitch();
         if (onDiagnostic) {
           onDiagnostic({ song: song.id, error: String((error && error.message) || error), attempts });
         }

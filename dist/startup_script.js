@@ -635,6 +635,25 @@
   color: rgba(255, 255, 255, .42);
 }
 
+/* Song switch. -DaA0W_lyric is AMLL Player's own lyric column (vendored
+   amll-react-full.css); fading that column is what its hideLyric state does, but here
+   it covers a track change. Opacity only, so the compositor keeps the animation running
+   while the client blocks its main thread for 130-180 ms to swap players - that block is
+   what used to freeze AMLL's spring animation after two or three frames. */
+.amll-ui .-DaA0W_lyric {
+  transition: filter calc(.2s * var(--amll-anim, 1)) cubic-bezier(.4, 0, .2, 1);
+}
+
+.amll-ui.amll-switching .-DaA0W_lyric {
+  /* The column's opacity is driven from inside the library and reports as 1 even when
+     an !important declaration is applied, so the fade is done with filter opacity:
+     that is ours alone, it is composited, and it keeps running while the client blocks
+     the main thread to swap players. */
+  filter: opacity(0) !important;
+  will-change: filter;
+  transition-duration: calc(.13s * var(--amll-anim, 1)) !important;
+}
+
 .amll-playlist-time {
   flex: 0 0 auto;
   font-size: 11.5px;
@@ -3484,8 +3503,10 @@
       style.textContent = sheets.join("\n");
       (document.head || document.documentElement).appendChild(style);
     }
+    let stage = null;
     function mount(host, bundle) {
       if (mounted) return true;
+      stage = host;
       if (!bundle || typeof bundle.mount !== "function") return false;
       api = bundle;
       injectCss(api.css);
@@ -3592,6 +3613,21 @@
           isLyricPageOpenedAtom: Boolean(open),
           lyricBackgroundFPSAtom: open ? backgroundFps : CLOSED_FPS
         });
+      },
+      /**
+       * AMLL Player fades its lyric column; the plugin uses the same column as the
+       * transition target when the track changes, so the switch keeps animating on
+       * the compositor while the client blocks its main thread to swap players.
+       */
+      setSwitching(active) {
+        if (!stage) return;
+        stage.classList.toggle("amll-switching", Boolean(active));
+        const column = stage.querySelector('[class*="_lyric"]');
+        if (!column) {
+          report3({ event: "switch", step: "missing" });
+          return;
+        }
+        report3({ event: "switch", step: active ? "begin" : "end", column: String(column.className).slice(0, 40) });
       },
       setLines(lines) {
         set({ musicLyricLinesAtom: lines || [] });
@@ -3997,8 +4033,14 @@
           onOpenSettings: () => onOpenSettings && onOpenSettings(),
           // InfLink exposes the two halves separately; the page has one toggle.
           onPlayOrPause: () => commandPlayPause(),
-          onNext: () => callInfLink("next"),
-          onPrevious: () => callInfLink("previous"),
+          onNext: () => {
+            beginSongSwitch();
+            callInfLink("next");
+          },
+          onPrevious: () => {
+            beginSongSwitch();
+            callInfLink("previous");
+          },
           onSeek: (position) => {
             callInfLink("seekTo", position);
             bridge.resample();
@@ -4030,6 +4072,20 @@
         }
         return null;
       });
+    }
+    let switchTimer = 0;
+    function setSwitching(active) {
+      if (!ui || !ui.ready) return;
+      ui.setSwitching(active);
+    }
+    function beginSongSwitch() {
+      setSwitching(true);
+      clearTimeout(switchTimer);
+      switchTimer = setTimeout(() => setSwitching(false), 2500);
+    }
+    function endSongSwitch() {
+      clearTimeout(switchTimer);
+      switchTimer = setTimeout(() => setSwitching(false), 40);
     }
     function callInfLink(method, argument) {
       const api = window.InfLinkApi;
@@ -4126,7 +4182,16 @@
       const token = ++loadToken;
       setTrack(song);
       loadedLines = [];
-      if (ui) ui.setLines([]);
+      if (ui) {
+        if (root && root.classList.contains(SHOWN_CLASS)) {
+          beginSongSwitch();
+          setTimeout(() => {
+            if (token === loadToken && ui) ui.setLines([]);
+          }, 160);
+        } else {
+          ui.setLines([]);
+        }
+      }
       if (statusNode) statusNode.textContent = "";
       const attempts = [];
       ensureUi().then(() => fetchLyrics(song.id, (label, outcome) => attempts.push(label + ": " + outcome))).then((result) => {
@@ -4134,6 +4199,7 @@
         loadedSongId = song.id;
         loadedLines = result.lines;
         if (ui) ui.setLines(result.lines);
+        endSongSwitch();
         if (onDiagnostic) {
           onDiagnostic({
             song: song.id,
@@ -4147,6 +4213,7 @@
       }).catch((error) => {
         if (token !== loadToken) return;
         if (statusNode) statusNode.textContent = "\u6B4C\u8BCD\u83B7\u53D6\u5931\u8D25";
+        endSongSwitch();
         if (onDiagnostic) {
           onDiagnostic({ song: song.id, error: String(error && error.message || error), attempts });
         }
@@ -5396,7 +5463,7 @@
       onOpenSettings: () => settings.open()
     });
     const settings = createSettings({
-      version: "0.8.6",
+      version: "0.8.7",
       resolvePath: (fileName) => dataPath().then((base) => base ? base.replace(/[\\/]+$/, "") + "/" + fileName : ""),
       onApply: (values, reason) => {
         const scale = ANIM_SCALE[values.animSpeed] || 1;
