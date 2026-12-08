@@ -300,7 +300,13 @@
   opacity: 1;
   transform: none;
   z-index: auto;
-  background: transparent;
+  /* The pane wraps its content in 16px of padding on a tinted background. A
+   * settings page is not a card: it fills the pane edge to edge, exactly like it
+   * fills the window in the player, so the negative margin cancels that padding
+   * and the page's own paddings are the only insets left. */
+  background: #fff;
+  margin: -16px;
+  border-radius: 0;
 }
 
 .amll-settings.amll-settings-docked .amll-settings-page {
