@@ -31,8 +31,17 @@ New-Item -ItemType Directory -Path $pluginsDir -Force | Out-Null
 $stage = Join-Path $env:TEMP "amll-lyrics-stage-$PID"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
-Copy-Item $manifest (Join-Path $stage 'manifest.json')
 Get-ChildItem (Join-Path $root 'dist') -File | Copy-Item -Destination $stage
+
+# The framework JSON.parses every plugins_runtime\*\manifest.json at boot. A UTF-8
+# BOM makes that throw "Unexpected token ﻿ in JSON at position 0", the plugin never
+# enters the registry, and it silently disappears from the manager's plugin list -
+# so the staged manifest is always written back out without one.
+$manifestText = [System.IO.File]::ReadAllText($manifest).TrimStart([char]0xFEFF)
+[System.IO.File]::WriteAllText(
+    (Join-Path $stage 'manifest.json'),
+    $manifestText,
+    (New-Object System.Text.UTF8Encoding($false)))
 
 $target = Join-Path $pluginsDir "$slug.plugin"
 Remove-Item $target -Force -ErrorAction SilentlyContinue

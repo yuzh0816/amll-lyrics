@@ -1,17 +1,13 @@
-﻿{
-    "manifest_version":  1,
-    "name":  "AMLL Lyrics",
-    "slug":  "amll-lyrics",
-    "version":  "0.8.7",
-    "author":  "yuzh0816",
-    "description":  "Apple Music-like Lyrics player for NetEase Cloud Music, on top of NextNCM.",
-    "ncm3-compatible":  true,
-    "startup_script":  "startup_script.js",
-    "injects":  {
-                    "Main":  [
-
-                             ]
-                }
+{
+  "manifest_version": 1,
+  "name": "AMLL Lyrics",
+  "slug": "amll-lyrics",
+  "version": "0.8.7",
+  "author": "yuzh0816",
+  "description": "Apple Music-like Lyrics player for NetEase Cloud Music, on top of NextNCM.",
+  "ncm3-compatible": true,
+  "startup_script": "startup_script.js",
+  "injects": {
+    "Main": []
+  }
 }
-
-
