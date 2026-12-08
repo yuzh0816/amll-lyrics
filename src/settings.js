@@ -433,12 +433,56 @@ export function createSettings(options) {
   function open() {
     if (onDiagnostic) onDiagnostic({ event: 'settings', step: 'open-start' });
     if (!root) build();
+    // The manager page can hold this same node while its plugin row is selected;
+    // opening the overlay takes it back.
+    if (root.parentElement !== document.body) {
+      document.body.appendChild(root);
+      root.classList.remove('amll-settings-docked');
+    }
     clearTimeout(closeTimer);
     root.classList.add('amll-settings-open');
     requestAnimationFrame(() => root && root.classList.add('amll-settings-shown'));
     root.setAttribute('aria-hidden', 'false');
     paint();
     if (onDiagnostic) onDiagnostic({ event: 'settings', step: 'open' });
+  }
+
+  /**
+   * Renders the same page inside the plugin manager: no overlay chrome, no close
+   * button, and the pane owns the scrolling. Returns the node the manager inserts.
+   *
+   * There is one page, not two, so the manager's pane and the player's overlay
+   * take turns holding it: opening the overlay moves the node to <body>, and the
+   * watcher below puts it back once the overlay is done and the pane is on screen
+   * again - otherwise the pane would be left with an empty host.
+   */
+  let dockedHost = null;
+  let dockedWatch = 0;
+
+  function mountDocked() {
+    if (!root) build();
+    if (!dockedHost) {
+      dockedHost = el('div', 'amll-config-host');
+      dockedWatch = setInterval(() => {
+        if (!dockedHost || !dockedHost.isConnected) return;
+        if (root.parentElement === dockedHost) return;
+        // The overlay is open and owns the node; leave it be until it closes.
+        if (root.classList.contains('amll-settings-open') && !root.classList.contains('amll-settings-docked')) return;
+        dockInto(dockedHost);
+      }, 800);
+    }
+    dockInto(dockedHost);
+    return dockedHost;
+  }
+
+  function dockInto(host) {
+    host.appendChild(root);
+    root.classList.remove('amll-settings-shown');
+    root.classList.add('amll-settings-docked', 'amll-settings-open');
+    root.setAttribute('aria-hidden', 'false');
+    read().then(() => paint());
+    paint();
+    if (onDiagnostic) onDiagnostic({ event: 'settings', step: 'docked' });
   }
 
   function close() {
@@ -456,6 +500,7 @@ export function createSettings(options) {
     load: read,
     open,
     close,
+    mountDocked,
     toggle() {
       if (root && root.classList.contains('amll-settings-open')) close();
       else open();

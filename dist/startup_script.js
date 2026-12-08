@@ -291,6 +291,37 @@
   padding: 0 30px 28px;
 }
 
+/* --- inside the plugin manager -------------------------------------------
+ * The manager renders a plugin's config element in its right-hand pane, next to
+ * the plugin list. Only the overlay chrome is dropped there (fixed positioning,
+ * the close button, the scroll container); the page itself - section list width,
+ * paddings, type scale - stays exactly what the player's gear opens.
+ * ----------------------------------------------------------------------- */
+
+.amll-settings.amll-settings-docked {
+  position: static;
+  inset: auto;
+  display: block;
+  opacity: 1;
+  transform: none;
+  z-index: auto;
+  background: transparent;
+}
+
+.amll-settings.amll-settings-docked .amll-settings-page {
+  height: auto;
+  align-items: stretch;
+}
+
+.amll-settings.amll-settings-docked .amll-settings-close {
+  display: none;
+}
+
+.amll-settings.amll-settings-docked .amll-settings-body {
+  overflow: visible;
+  padding-bottom: 24px;
+}
+
 .amll-setting {
   display: flex;
   align-items: center;
@@ -5262,12 +5293,41 @@
     function open() {
       if (onDiagnostic) onDiagnostic({ event: "settings", step: "open-start" });
       if (!root) build();
+      if (root.parentElement !== document.body) {
+        document.body.appendChild(root);
+        root.classList.remove("amll-settings-docked");
+      }
       clearTimeout(closeTimer);
       root.classList.add("amll-settings-open");
       requestAnimationFrame(() => root && root.classList.add("amll-settings-shown"));
       root.setAttribute("aria-hidden", "false");
       paint();
       if (onDiagnostic) onDiagnostic({ event: "settings", step: "open" });
+    }
+    let dockedHost = null;
+    let dockedWatch = 0;
+    function mountDocked() {
+      if (!root) build();
+      if (!dockedHost) {
+        dockedHost = el("div", "amll-config-host");
+        dockedWatch = setInterval(() => {
+          if (!dockedHost || !dockedHost.isConnected) return;
+          if (root.parentElement === dockedHost) return;
+          if (root.classList.contains("amll-settings-open") && !root.classList.contains("amll-settings-docked")) return;
+          dockInto(dockedHost);
+        }, 800);
+      }
+      dockInto(dockedHost);
+      return dockedHost;
+    }
+    function dockInto(host) {
+      host.appendChild(root);
+      root.classList.remove("amll-settings-shown");
+      root.classList.add("amll-settings-docked", "amll-settings-open");
+      root.setAttribute("aria-hidden", "false");
+      read().then(() => paint());
+      paint();
+      if (onDiagnostic) onDiagnostic({ event: "settings", step: "docked" });
     }
     function close() {
       if (!root || !root.classList.contains("amll-settings-open")) return;
@@ -5283,6 +5343,7 @@
       load: read,
       open,
       close,
+      mountDocked,
       toggle() {
         if (root && root.classList.contains("amll-settings-open")) close();
         else open();

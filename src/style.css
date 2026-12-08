@@ -286,6 +286,37 @@
   padding: 0 30px 28px;
 }
 
+/* --- inside the plugin manager -------------------------------------------
+ * The manager renders a plugin's config element in its right-hand pane, next to
+ * the plugin list. Only the overlay chrome is dropped there (fixed positioning,
+ * the close button, the scroll container); the page itself - section list width,
+ * paddings, type scale - stays exactly what the player's gear opens.
+ * ----------------------------------------------------------------------- */
+
+.amll-settings.amll-settings-docked {
+  position: static;
+  inset: auto;
+  display: block;
+  opacity: 1;
+  transform: none;
+  z-index: auto;
+  background: transparent;
+}
+
+.amll-settings.amll-settings-docked .amll-settings-page {
+  height: auto;
+  align-items: stretch;
+}
+
+.amll-settings.amll-settings-docked .amll-settings-close {
+  display: none;
+}
+
+.amll-settings.amll-settings-docked .amll-settings-body {
+  overflow: visible;
+  padding-bottom: 24px;
+}
+
 .amll-setting {
   display: flex;
   align-items: center;

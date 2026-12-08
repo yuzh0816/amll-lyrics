@@ -8,6 +8,10 @@
   "ncm3-compatible": true,
   "startup_script": "startup_script.js",
   "injects": {
-    "Main": []
+    "Main": [
+      {
+        "file": "config.mjs"
+      }
+    ]
   }
 }
